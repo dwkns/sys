@@ -213,6 +213,12 @@ on whichever machine the list names: here, or over ssh from a machine that
 may log in there. Sessions already running are left alone. The same thing
 happens by itself at login; this brings them back without a restart.
 .TP
+.BR "tmux claude restart" " [" \fISESSION\fR ]
+End the Claude sessions in the list, or just SESSION, and start them again,
+each resuming its conversation. A session that is busy is stopped mid\-task.
+Other tmux sessions are not touched. Typed inside one of the sessions, that
+one is restarted last and its window closes.
+.TP
 .BR "tmux claude fresh" " [" \fISESSION\fR ]
 Give the running Claude sessions, or just SESSION, a new Remote Control
 identity named after the conversation: the fix for a session that is missing

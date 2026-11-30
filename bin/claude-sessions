@@ -8,6 +8,8 @@
 #   claude-sessions --dry-run  say what would be started, start nothing
 #   claude-sessions --fresh [NAME]   give running sessions a new Remote Control
 #                              identity (all of them, or the one called NAME)
+#   claude-sessions --restart [NAME] end the listed sessions (all, or NAME) and
+#                              start them again, resuming each conversation
 #
 # A tmux session that already exists is left alone, whatever is in it, so this
 # is safe to run at any time. Run at login by the LaunchAgent in
@@ -25,11 +27,12 @@ _self="${BASH_SOURCE[0]}"
 export ROOT_DIR="${ROOT_DIR:-$(cd "$(dirname "$_self")/.." && pwd -P)}"
 source "$ROOT_DIR/lib/common.sh"
 
-FRESH=0 ONLY=""
+FRESH=0 RESTART=0 ONLY=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run|--dryrun) DRY_RUN=1 ;;
     --fresh) FRESH=1 ;;
+    --restart) RESTART=1 ;;
     -*) echo "claude-sessions: unknown option $1" >&2; exit 2 ;;
     *)  ONLY="$1" ;;
   esac
@@ -148,9 +151,38 @@ wait_for_network() {
   warn "No network after a minute — starting anyway"
 }
 
+# --restart: end the listed sessions first, then let the loop below start
+# them again as it would after a login. Only sessions in the list are touched;
+# any other tmux session is left alone. Ending one stops claude mid-task if it
+# is busy; the conversation is on disk and is what gets resumed.
+#
+# The session this command is typed inside cannot be ended here: that would
+# end this script before it started anything. It goes last, from a detached
+# copy of this script that outlives the session (nohup, because tmux hangs up
+# everything in a session it ends).
+own=""
+if [[ "$RESTART" == "1" ]]; then
+  inside="$( [[ -n "${TMUX:-}" ]] && tmux display-message -p '#{session_name}' 2>/dev/null )"
+  hit=0
+  while IFS='|' read -r name dir title; do
+    [[ -n "$name" ]] || continue
+    [[ -z "$ONLY" || "$ONLY" == "$name" ]] || continue
+    hit=1
+    tmux has-session -t "=$name" 2>/dev/null || continue
+    if [[ -n "$inside" && "$inside" == "$name" ]]; then own="$name"; continue; fi
+    if [[ "${DRY_RUN:-0}" == "1" ]]; then note "dry run: $name would be ended and started again"; continue; fi
+    doing "$name: ending"
+    tmux kill-session -t "=$name" || { error "$name: tmux would not end the session"; }
+  done <<<"$mine"
+  [[ "$hit" == "1" ]] || { error "No session called $ONLY in config/claude-sessions"; exit 1; }
+  [[ "${DRY_RUN:-0}" == "1" ]] && { [[ -z "$own" ]] || note "dry run: $own, the session this is typed in, would be restarted last"; exit 0; }
+fi
+
 started=0 waited=0 rc=0
 while IFS='|' read -r name dir title; do
   [[ -n "$name" ]] || continue
+  [[ "$RESTART" != "1" || -z "$ONLY" || "$ONLY" == "$name" ]] || continue
+  [[ "$name" == "$own" ]] && continue
   dir="${dir/#\~/$HOME}"
 
   case "$name" in
@@ -199,4 +231,10 @@ while IFS='|' read -r name dir title; do
 done <<<"$mine"
 
 [[ "$started" -gt 0 ]] && ok "Started $started — {{sys tmux NAME}} goes into one, {{sys tmux list}} lists them"
+
+if [[ -n "$own" ]]; then
+  note "$own: the session this is typed in — restarting it in a few seconds; this window will close"
+  # Not --restart again: with the session gone, a plain run starts it.
+  nohup bash -c 'sleep 3; tmux kill-session -t "=$1"; sleep 1; exec "$2"' _ "$own" "$ROOT_DIR/bin/claude-sessions" >/dev/null 2>&1 </dev/null &
+fi
 exit $rc

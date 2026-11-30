@@ -161,9 +161,9 @@ state is carried by the status next to it, not by dimming the command.
 | `lib/net.sh` | `sys net` — network shares from `config/net`, mounted through Finder |
 | `lib/nas.sh` | `sys nas` — the NAS's reachability, disk, shares and Tailscale, from `config/nas` |
 | `lib/tailscale.sh` | `sys tailscale up` — Tailscale on here, then on every machine this one may log into |
-| `lib/tmux.sh` | `sys tmux` — a guide, `list`, `NAME` to go into a session, and `claude [fresh [NAME]]`, which runs `bin/claude-sessions` here or over ssh |
+| `lib/tmux.sh` | `sys tmux` — a guide, `list`, `NAME` to go into a session, and `claude [restart|fresh [NAME]]`, which runs `bin/claude-sessions` here or over ssh |
 | `bin/ai-brief` | `sys ai` — this file's companion, generated: commands, config, machines, state |
-| `bin/claude-sessions` | Starts the Claude Code sessions in `config/claude-sessions` in tmux. Run at login by a LaunchAgent. `--fresh [NAME]` gives running ones a new Remote Control identity |
+| `bin/claude-sessions` | Starts the Claude Code sessions in `config/claude-sessions` in tmux. Run at login by a LaunchAgent. `--restart [NAME]` ends and restarts them; `--fresh [NAME]` gives running ones a new Remote Control identity |
 | `dotfiles/Library/LaunchAgents/com.dwkns.claude-sessions.plist` | Runs `bin/claude-sessions` at login |
 | `dotfiles/.config/tmux/ssh.sh` | The `ssh HOST tmux [NAME]` wrapper |
 | `dotfiles/.config/zsh/completions/_sys` | Tab completion for `sys` |
@@ -610,6 +610,18 @@ server; and `LANG`, because a launchd job has no locale and tmux would draw
 ASCII. Test it through launchd, not from an assistant's shell: a tmux server
 started there inherits that shell's environment for every later session.
 
+**Restarting the Claude sessions.** `sys tmux claude restart [NAME]`
+(`--restart` in `bin/claude-sessions`) kills the listed tmux sessions and lets
+the ordinary start loop bring them back; it never touches a session that is
+not in the list, and never `kill-server`. The session the command is typed in
+cannot be killed by the script it is running, so that one is skipped and then
+restarted last by a detached `nohup bash -c` that sleeps, kills it and runs a
+plain `bin/claude-sessions`. `nohup` because tmux hangs up everything in a
+session it ends. Tested 29 November 2026 on throwaway sessions through a
+scratch `ROOT_DIR` (the script honours one), both from outside and from inside
+the session being restarted. An assistant running in the `sys` session ends
+itself by running it for real: use `--dry-run`, or the scratch method.
+
 **Remote Control identities** (learned 18 November 2026, by reading the
 desktop app's cached sidebar code and its saved state, not from documentation).
 Each session is started with `--remote-control "TITLE"`. A resumed
@@ -775,6 +787,8 @@ Remote Control on, all looking the same.
 - A real restart of the mini since the list grew from three sessions to six
   and since `--remote-control "TITLE"` was added to the start command. The
   last logged login run is 14 November, with three.
+- `sys tmux claude restart` on the real six sessions, and over ssh from the
+  laptop. Tested on throwaway sessions only (section 6).
 - `sys tmux claude fresh` end to end. Its dry run, its error paths and the
   plain start path were run; the keystrokes it sends are the ones done by hand
   on 18 November. It depends on the wording of Claude Code's `/remote-control`

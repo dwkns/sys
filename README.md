@@ -40,6 +40,7 @@ it finishes it opens a fresh shell with the new config loaded.
 | `sys tmux list` | The tmux sessions on this machine |
 | `sys tmux NAME` | Go into the session called NAME |
 | `sys tmux claude` | Start the Claude sessions that should always be running, wherever they live |
+| `sys tmux claude restart` | End those sessions and start them again; `restart NAME` for one |
 | `sys tmux claude fresh` | Give those sessions a new Remote Control identity; `fresh NAME` for one |
 | `sys nas` | The NAS: how to reach it, its disk, shares and Tailscale |
 | `sys nas open` | Open the NAS's web page |
@@ -187,6 +188,12 @@ alone, so it is safe at any time: it starts whichever are missing. `--dry-run`
 says what it would start. With no title on the line, or none that matches, it
 resumes whichever conversation was used last in the folder. What it did at the
 last login is in `~/Library/Logs/claude-sessions.log`.
+
+To restart them, `sys tmux claude restart` (or `restart NAME` for one). It
+ends each session in the list and starts it again, resuming the same
+conversation. A session in the middle of a task is stopped mid-task. Typed
+inside one of the sessions, that one goes last and its window closes; it is
+back a few seconds later. tmux sessions not in the list are left alone.
 
 These sessions have nobody attached, so a plain `ssh mini tmux` (no name) lands
 in the first of them rather than starting a fresh one.

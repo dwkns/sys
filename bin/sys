@@ -50,6 +50,7 @@ sys tmux|A short guide to tmux
 sys tmux list|The tmux sessions on this machine
 sys tmux NAME|Go into the session called NAME
 sys tmux claude|Start the Claude sessions that should always be running
+sys tmux claude restart|End those sessions and start them again; add a NAME for just one
 sys tmux claude fresh|Give them a new Remote Control identity; add a NAME for just one
 |
 sys nas|The NAS: how to reach it, its disk, shares and Tailscale

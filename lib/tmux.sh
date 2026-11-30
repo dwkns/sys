@@ -6,6 +6,8 @@
 #   sys tmux list   the sessions on this machine
 #   sys tmux NAME   go into the session called NAME
 #   sys tmux claude start the Claude Code sessions that should always be running
+#   sys tmux claude restart [NAME]   end them and start them again
+#   sys tmux claude fresh [NAME]     give them a new Remote Control identity
 #
 # Nothing here changes what `tmux` itself does. NAME must already exist: a
 # mistyped name is an error, not a new session left running.
@@ -67,11 +69,13 @@ tmux_claude() {
   local list="$ROOT_DIR/config/claude-sessions" me machines m a rc=0 extra=""
   # `sys tmux claude fresh [NAME]`: a new Remote Control identity for running
   # sessions instead of starting missing ones. See bin/claude-sessions.
-  if [[ "${1:-}" == "fresh" ]]; then
+  # `sys tmux claude restart [NAME]`: end the listed sessions and start them
+  # again.
+  if [[ "${1:-}" == "fresh" || "${1:-}" == "restart" ]]; then
     case "${2:-}" in *[!A-Za-z0-9_-]*) die "A tmux session name is letters, digits, - and _ only" ;; esac
-    extra="--fresh ${2:-}"
+    extra="--$1 ${2:-}"
   elif [[ -n "${1:-}" ]]; then
-    die "Unknown: sys tmux claude $1 — {{sys tmux claude}} or {{sys tmux claude fresh [NAME]}}"
+    die "Unknown: sys tmux claude $1 — {{sys tmux claude}}, {{sys tmux claude restart [NAME]}} or {{sys tmux claude fresh [NAME]}}"
   fi
   [[ -r "$list" ]] || die "No config/claude-sessions in the repo"
   me="$(ssh_machine)"
@@ -117,6 +121,7 @@ tmux_guide() {
 sys tmux list^The sessions on this machine
 sys tmux NAME^Go into the session called NAME
 sys tmux claude^Start the Claude sessions that should always be running
+sys tmux claude restart^End them and start them again ({{restart NAME}} for one)
 sys tmux claude fresh^Give them a new Remote Control identity ({{fresh NAME}} for one)
 tmux new -s NAME^Start a new session called NAME
 tmux^Start a new session, named with a number
