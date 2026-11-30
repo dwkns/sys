@@ -144,6 +144,13 @@ install_packages() {
   # --no-upgrade: install what is missing, but never upgrade what is already
   # here. Without it a sync can cascade into upgrading every app on the
   # machine, which is not what "apply the latest config" should mean.
+  # Homebrew refuses a formula from a tap it has not been told to trust, and a
+  # Brewfile cannot say so itself. Trust only the formulae the Brewfile names
+  # from someone else's tap ("owner/tap/name"), not the whole tap.
+  local f
+  for f in $(sed -n 's/^brew "\([^"/]*\/[^"/]*\/[^"]*\)".*/\1/p' "$ROOT_DIR/Brewfile"); do
+    run brew trust --formula "$f" >/dev/null 2>&1 || true
+  done
   run brew bundle install --no-upgrade --file "$ROOT_DIR/Brewfile" || return 1
   # Record what was installed, so sync knows this Brewfile is satisfied here
   # and can show what changed next time. Not on a dry run.

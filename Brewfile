@@ -15,7 +15,7 @@ brew "mas"              # App Store installs
 brew "wget"             # file retriever
 
 # ── Development tools the Claude sessions reach for ──────────────────────────
-brew "cloudflare-wrangler"  # wrangler: Cloudflare Workers and Pages
+brew "wrangler"         # wrangler: Cloudflare Workers and Pages
 brew "imagemagick"      # magick / compare: image diffs
 brew "ruff"             # Python linter
 brew "colima"           # runs Docker with no desktop app (headless-friendly)
