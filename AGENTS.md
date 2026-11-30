@@ -455,7 +455,11 @@ commit, push. Every machine installs it on the next `sys sync`, because the
 Brewfile fingerprint no longer matches `.state/brewfile`. Optional things go in
 `Brewfile.optional` (`sys extras`). `brew bundle` runs with `--no-upgrade` —
 keep it: without it a sync silently upgrades every app on the machine. Never
-add `--cleanup`: it would uninstall anything installed by hand.
+add `--cleanup`: it would uninstall anything installed by hand. A formula from
+someone else's tap is written `brew "owner/tap/name"` with a `tap` line above
+it; Homebrew refuses those until told to trust them, so `install_packages`
+runs `brew trust --formula` on every such name in the Brewfile first. It
+trusts the named formula only, never the whole tap.
 
 **A dotfile.** Put it in `dotfiles/` at the path it should have under `~`, then
 `sys push`. Editing `dotfiles/.aliases` in the repo does nothing on this machine
@@ -730,20 +734,19 @@ asks for.
 
 ---
 
-## 10. State of play — 23 November 2026
+## 10. State of play — 30 November 2026
 
 Dated on purpose. Everything here can be checked with the command beside it;
 trust the command over the sentence.
 
-**Repo.** `master`, level with GitHub at `f8f71ed` apart from this handover
-(`git status`, `sys ai`). `dwkns-mini` is where work happens.
+**Repo.** `master`, level with GitHub (`git status`, `sys ai`). `dwkns-mini` is where work happens.
 
 **Machines** (`sys ssh` shows reachability; `config/ssh/access` is the truth).
 
 | Machine | What | Runs sys | Notes |
 |---|---|---|---|
 | `dwkns-mini` | Mac mini, always on | yes | Hosts the Claude sessions. Alias `mini` |
-| `dwkns-m5` | MacBook Pro | yes | Often asleep. At `bbd5fad`, two commits behind: needs `sys sync` |
+| `dwkns-m5` | MacBook Pro | yes | Often asleep. Synced 30 November |
 | `dwkns-ubuntu` | Ubuntu box, account `admin` | sync and SSH only | Screen broken; `docs/ubuntu-box.md` |
 | `dwkns-nas` | Synology | no (`config/ssh/no-sys`) | Keys pushed to it over ssh; `docs/nas.md` |
 | `dwkns-iphone` | Termius | no | Logs in only; key added by hand |
@@ -787,8 +790,9 @@ Remote Control on, all looking the same.
 - A real restart of the mini since the list grew from three sessions to six
   and since `--remote-control "TITLE"` was added to the start command. The
   last logged login run is 14 November, with three.
-- `sys tmux claude restart` on the real six sessions, and over ssh from the
-  laptop. Tested on throwaway sessions only (section 6).
+- `sys tmux claude restart` by an assistant on the real six sessions, and
+  over ssh from the laptop. Tested on throwaway sessions (section 6); the six
+  were restarted on 30 November from the user's own terminal.
 - `sys tmux claude fresh` end to end. Its dry run, its error paths and the
   plain start path were run; the keystrokes it sends are the ones done by hand
   on 18 November. It depends on the wording of Claude Code's `/remote-control`
@@ -797,7 +801,6 @@ Remote Control on, all looking the same.
 
 **Open, none urgent.**
 
-- `sys sync` on `dwkns-m5`, or `sys sync all` from the mini when it is awake.
 - `~/.claude/sessions/PID.json` still names the `sys` session "SSH access
   across machines", though its transcript and Remote Control name are
   "sys - Main". Cosmetic as far as is known; the start script reads the
@@ -817,3 +820,73 @@ Remote Control on, all looking the same.
 - `sys sync` printing "Already up to date — nothing to apply".
 - `tmux list` showing `claude` panes with no client attached: the user reaches
   them through the Claude apps, not the terminal.
+
+---
+
+## 11. Claude Code's own setup — not in this repo
+
+The Claude sessions' permissions live in `~/.claude/`, which `sys` does not
+sync. That is deliberate: this repo is public and those files describe the
+user's accounts and habits. Set up on 30 November 2026 on `dwkns-mini` and
+copied to `dwkns-m5` by hand over ssh. After changing one machine, copy to the
+other; a session reads the files when it starts, so `sys tmux claude restart`
+afterwards.
+
+| File | What it holds |
+|---|---|
+| `~/.claude/CLAUDE.md` | The user's standing instructions: how to reply, how to give steps, what to do when blocked, their machines. Theirs to edit |
+| `~/.claude/settings.json` | Permission rules, the auto-mode section, the hook registration. Backup beside it: `settings.json.bak-2026-11-30` |
+| `~/.claude/hooks/block-secret-reads.py` | Stops a shell command printing a secret. A copy: the source and its tests are in the Lifts project, `~/Developer/lifts/scripts/hooks/` and `scripts/tests/test_block_secret_reads.py`. Change it there, run the tests, then copy it to both machines |
+
+**What `settings.json` holds, and why it is shaped that way** (from the
+official docs at code.claude.com, read 30 November 2026; check them again
+before relying on a detail):
+
+- The sessions run in auto mode (`permissions.defaultMode` is `auto`), where a
+  classifier judges each action. A bare `"Bash"` allow rule is dropped in auto
+  mode; narrow ones such as `Bash(gh *)` stay and skip the classifier. So the
+  file lists narrow rules: `git add/commit/push/pull/fetch/worktree`, `gh`,
+  `netlify`, `wrangler`, `ssh` to `ubuntu`/`mini`/`m5`/`nas`, `scp`, `rsync`,
+  `xcodebuild`, `xcrun`, `xcodegen`, `fastlane`, `scripts/*`, `sys`, `tmux`,
+  `brew install`, `mise`, `npm`, `launchctl`, `tailscale`, `adb`, three `op`
+  commands, every tool of the Netlify connector and the Cloudflare plugin, and
+  the reading tools of the Gmail connector.
+- `permissions.ask` always asks first for a force push, `gh repo delete`,
+  `netlify sites:delete` and `wrangler delete`. Ask beats allow.
+- `autoMode.environment` and `autoMode.allow` are plain-English lines telling
+  the classifier what is the user's: their GitHub account, Netlify teams,
+  Cloudflare account, the four machines, where secrets live, and that
+  committing, pushing and deploying their own projects is wanted. Keep
+  `"$defaults"` as the first entry of each list. `claude auto-mode config`
+  prints the result; `claude auto-mode critique` reviews the wording. The
+  classifier reads this section from the user file only, never from a
+  project's `.claude/settings.json`.
+- `sandbox.excludedCommands` lists `ssh`, `scp`, `rsync` and the git network
+  commands. The sandbox is not turned on in any settings file; the list is
+  there for a session that turns it on.
+- Not known: whether auto mode also drops `Bash(ssh ubuntu *)` and
+  `Bash(npm *)` as rules that can run anything. The auto-mode lines cover the
+  same ground if it does.
+
+**Blocks that remain, so do not promise otherwise.** The classifier still
+judges whatever no rule covers, and still refuses a session editing its own
+permission files unless the user asked for that edit in that session. A
+request relayed from another session is not the user asking.
+
+**Tools and logins on the Macs** (30 November 2026). The Brewfile now carries
+`wrangler`, `imagemagick`, `ruff`, `colima`, `docker`, `gcloud-cli` and AXe
+(`axe`: taps and swipes in the iOS simulator). On `dwkns-mini`: `gh`,
+`netlify` and `gcloud` are signed in, `colima` is running, and the Cloudflare
+plugin, Google Calendar and Google Drive connectors are connected. `wrangler`
+has no login on the mini, which has no browser; it takes a token from
+1Password for the one command, never printed:
+
+```bash
+export OP_SERVICE_ACCOUNT_TOKEN="$(cat ~/.op-service-token)" && CLOUDFLARE_API_TOKEN="$(op read 'op://Mini-only/Cloudflare API token/credential')" wrangler whoami
+```
+
+`dwkns-m5` cannot read the `Mini-only` vault; there, `wrangler login` opens
+the browser. macOS "Local Network" permission on the mini is on for
+`Claude.app`, `claude.app`, `Ghostty.app` and Chrome, which is enough for
+`python3`, `nc` and `adb` in a session to reach devices on the LAN.
+
