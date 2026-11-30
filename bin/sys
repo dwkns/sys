@@ -227,6 +227,10 @@ case "$cmd" in
     # Every sync, not just when something changed: quick, and it is what
     # keeps typing and clicking identical across machines.
     apply_input_settings
+    # Claude Code's permission rules: merged into ~/.claude/settings.json,
+    # silent unless it changed something (AGENTS.md section 11).
+    if [[ "${DRY_RUN:-0}" == "1" ]]; then "$ROOT_DIR/bin/claude-settings" --check || true
+    else "$ROOT_DIR/bin/claude-settings" || warn "Claude Code's permission rules were not applied"; fi
     # SSH access from config/ssh/access: this machine's keys shared, the keys
     # it lets in installed, every other machine pinned and aliased. Quiet
     # unless something changed.

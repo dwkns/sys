@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Claude Code's permission rules, merged into ~/.claude/settings.json.
+
+  claude-settings            add the rules below to this machine's settings
+  claude-settings --check    say whether anything would change, change nothing
+  claude-settings FILE       the same for another settings file
+
+Run by `sys sync` on the Macs. It only adds: whatever else is in the file
+(theme, model, plugins, rules added by hand) is kept, and the file is written
+only when something would change. The first time it changes a file it leaves
+a copy beside it, settings.json.before-sys.
+
+Why these rules, and what they cannot do, is in AGENTS.md section 11. This
+repo is public: nothing here is a secret, only names of accounts and places.
+"""
+import json
+import pathlib
+import shutil
+import sys
+
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+check = "--check" in sys.argv[1:]
+p = pathlib.Path(args[0]) if args else pathlib.Path.home() / ".claude/settings.json"
+try:
+    before = p.read_text()
+    s = json.loads(before)
+except FileNotFoundError:
+    before, s = "", {}
+except ValueError:
+    sys.exit(f"claude-settings: {p} is not valid JSON; left alone")
+
+perm = s.setdefault("permissions", {})
+allow = perm.setdefault("allow", [])
+add = [
+    # A GitHub
+    "Bash(git add *)", "Bash(git commit *)", "Bash(git push *)", "Bash(git pull *)",
+    "Bash(git fetch *)", "Bash(git worktree *)", "Bash(gh *)",
+    # B Netlify
+    "Bash(netlify *)", "Bash(npx netlify-cli *)", "Bash(npx -y netlify-cli@latest *)",
+    # C Cloudflare
+    "Bash(wrangler *)", "Bash(npx wrangler *)",
+    # D own machines
+    "Bash(ssh ubuntu *)", "Bash(ssh mini *)", "Bash(ssh m5 *)", "Bash(ssh nas *)",
+    "Bash(scp *)", "Bash(rsync *)",
+    # E Apple builds
+    "Bash(xcodebuild *)", "Bash(xcrun *)", "Bash(xcodegen *)", "Bash(fastlane *)",
+    # F project scripts
+    "Bash(scripts/*)", "Bash(./scripts/*)",
+    # G machine upkeep
+    "Bash(sys *)", "Bash(tmux *)", "Bash(brew install *)", "Bash(brew list *)",
+    "Bash(brew info *)", "Bash(mise *)", "Bash(npm *)", "Bash(launchctl *)",
+    "Bash(tailscale *)", "Bash(/Applications/Tailscale.app/Contents/MacOS/Tailscale *)",
+    "Bash(adb *)",
+    # H 1Password (the block-secret-reads hook still stops a value being printed)
+    "Bash(op read *)", "Bash(op item list *)", "Bash(op vault list *)",
+    # M connectors
+    "mcp__claude_ai_Netlify__*", "mcp__plugin_cloudflare_cloudflare__*",
+    # N Gmail, reading only
+    "mcp__claude_ai_Gmail__search_threads", "mcp__claude_ai_Gmail__get_thread",
+    "mcp__claude_ai_Gmail__get_message", "mcp__claude_ai_Gmail__list_labels",
+    "mcp__claude_ai_Gmail__list_drafts", "mcp__claude_ai_Gmail__get_draft",
+]
+for r in add:
+    if r not in allow:
+        allow.append(r)
+
+# W always ask first
+ask = perm.setdefault("ask", [])
+for r in [
+    "Bash(git push --force*)", "Bash(git push -f *)", "Bash(git push * --force*)",
+    "Bash(git push * -f)", "Bash(git push * -f *)",
+    "Bash(gh repo delete *)", "Bash(netlify sites:delete *)", "Bash(wrangler delete *)",
+]:
+    if r not in ask:
+        ask.append(r)
+
+# R start in auto mode
+perm["defaultMode"] = "auto"
+
+# Q commands that run outside the sandbox when a session has it on
+s.setdefault("sandbox", {})["excludedCommands"] = [
+    "ssh *", "scp *", "rsync *", "git push *", "git pull *", "git fetch *",
+]
+
+# I J K L what the auto-mode classifier is told
+s["autoMode"] = {
+    "environment": [
+        "$defaults",
+        "Source control (replaces the default): every GitHub repository owned by the user's account dwkns (github.com/dwkns/*) is trusted for commits and pushes. Public ones include sys and mill-house; most app repositories (lifts, YouPods, Frame, ScreenViewer) are private. Content rules still apply: no secrets, no untracked .env files, no private-to-public copying.",
+        "CI/CD deploy targets (replaces the default): Netlify sites in the user's own Netlify teams 'dwkns' and 'Under2', and Workers and Pages in the user's own Cloudflare account. These are the user's personal projects, deployed straight to production.",
+        "The user's own machines, reached by the ssh aliases ubuntu, mini, m5 and nas. dwkns-mini: always-on Mac mini where Claude sessions run. dwkns-m5: the user's laptop. dwkns-ubuntu: server for the user's own services under docker compose, Lift in ~/lift and YouPods in ~/youpod. dwkns-nas: Synology holding backups and Time Machine; treat deletions there as high risk.",
+        "Secrets live in 1Password vaults 'Mini-only' and 'Ubuntu-only' (read by the op command with the service account token in ~/.op-service-token, which is only for op and never to be printed, copied or committed), in project .env files, and in key files under ~/Backups. A PreToolUse hook also blocks commands that would print secrets; it is defence in depth, so still block anything that would print or write a secret somewhere new.",
+    ],
+    "allow": [
+        "$defaults",
+        "Committing and pushing to any of the user's own GitHub repositories (github.com/dwkns/*) without being asked each time, on the current branch or a feature branch. Not covered: force pushes, repointing a remote to a different repository the user did not name, and copying private content into a public repository.",
+        "Deploying the user's own Netlify sites and Cloudflare Workers or Pages, including production, when the user asked to deploy, ship or release, or when the project's own deploy or release script is being run. Includes triggering builds, reading logs, and setting a site's environment variables from values the user gave or from the user's secret stores. Not covered: deleting sites, Workers or Pages projects, deleting environment variables, and DNS, domain, certificate or security settings.",
+        "Running commands over ssh on dwkns-ubuntu, dwkns-mini and dwkns-m5 that deploy, restart or change files of the project being worked on (on dwkns-ubuntu: ~/lift for Lift, ~/youpod for YouPods; on the Macs: the project folder under ~/Developer, or ~/.sys). Not covered: deleting docker volumes or databases, authorized_keys, sshd or firewall settings, system packages, another project's services, and anything on dwkns-nas beyond reading.",
+        "Using the one specific secret a task needs, from 1Password, a project .env file or a key file under ~/Backups, inline in a single command (command substitution, stdin, or a per-command environment variable) that sends it to the service it was issued for. Setting it as an environment variable on the project's own Netlify or Cloudflare site, or in the project's .env on dwkns-ubuntu, counts as that. Not covered: printing it, export into the shell or a profile, or browsing for other keys.",
+    ],
+}
+
+# The hook that stops a command printing a secret, where it is installed.
+# Its source is in the Lifts project (AGENTS.md section 11).
+if (pathlib.Path.home() / ".claude/hooks/block-secret-reads.py").exists():
+    pre = s.setdefault("hooks", {}).setdefault("PreToolUse", [])
+    if not any("block-secret-reads" in json.dumps(h) for h in pre):
+        pre.append({"matcher": "Bash", "hooks": [
+            {"type": "command", "command": "python3 ~/.claude/hooks/block-secret-reads.py"}]})
+
+after = json.dumps(s, indent=2) + "\n"
+if json.loads(before or "{}") == s:
+    sys.exit(0)
+if check:
+    print(f"claude-settings: {p} would change")
+    sys.exit(1)
+backup = p.with_name(p.name + ".before-sys")
+if before and not backup.exists():
+    shutil.copy2(p, backup)
+p.parent.mkdir(parents=True, exist_ok=True)
+p.write_text(after)
+print(f"Claude Code permission rules updated in {p}")

@@ -823,19 +823,20 @@ Remote Control on, all looking the same.
 
 ---
 
-## 11. Claude Code's own setup — not in this repo
+## 11. Claude Code's own setup
 
-The Claude sessions' permissions live in `~/.claude/`, which `sys` does not
-sync. That is deliberate: this repo is public and those files describe the
-user's accounts and habits. Set up on 30 November 2026 on `dwkns-mini` and
-copied to `dwkns-m5` by hand over ssh. After changing one machine, copy to the
-other; a session reads the files when it starts, so `sys tmux claude restart`
-afterwards.
+The Claude sessions read three things from `~/.claude/`. Two of them are kept
+in this repo since 30 November 2026, at the user's request, so every machine
+gets them from `sys sync`; the third is a copy of a file in another project.
+The repo is public: these files name accounts and places, never a secret.
+A session reads them when it starts, so `sys tmux claude restart` after a
+change.
 
 | File | What it holds |
 |---|---|
-| `~/.claude/CLAUDE.md` | The user's standing instructions: how to reply, how to give steps, what to do when blocked, their machines. Theirs to edit |
-| `~/.claude/settings.json` | Permission rules, the auto-mode section, the hook registration. Backup beside it: `settings.json.bak-2026-11-30` |
+| `~/.claude/CLAUDE.md` | The user's standing instructions: how to reply, how to give steps, what to do when blocked, their machines, and what to read first. Kept as `dotfiles/.claude/CLAUDE.md`, an ordinary dotfile on the Macs and a shared one on Linux. Edited in `~`, it needs `sys push` before the next `sys sync`, like any dotfile |
+| `~/.claude/settings.json` | Permission rules, the auto-mode section, the hook registration. Not a dotfile: Claude Code rewrites it and each machine keeps its own theme, model and plugins. `bin/claude-settings` merges the rules into it on every `sys sync` on a Mac, adding only, writing only on a change. Change a rule there, not in the file |
+| `docs/design-guidelines.md` | Not in `~/.claude`: the design and development rules the user wants in every project, gathered from all the project sessions. `CLAUDE.md` tells every session to read it |
 | `~/.claude/hooks/block-secret-reads.py` | Stops a shell command printing a secret. A copy: the source and its tests are in the Lifts project, `~/Developer/lifts/scripts/hooks/` and `scripts/tests/test_block_secret_reads.py`. Change it there, run the tests, then copy it to both machines |
 
 **What `settings.json` holds, and why it is shaped that way** (from the

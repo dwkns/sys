@@ -187,7 +187,7 @@ install_apt_packages() {
 # The few dotfiles that make sense on any machine. A full sync_install would
 # drop .zshrc and friends on the Ubuntu box, and those are all Homebrew, macOS
 # paths and duti.
-SHARED_DOTFILES=".config/tmux/tmux.conf .config/tmux/attach .config/tmux/ssh.sh"
+SHARED_DOTFILES=".config/tmux/tmux.conf .config/tmux/attach .config/tmux/ssh.sh .claude/CLAUDE.md"
 install_shared_dotfiles() {
   local rel src dst n=0
   for rel in $SHARED_DOTFILES; do

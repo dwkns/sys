@@ -1,0 +1,41 @@
+# How to work with me
+
+## Replies
+
+- Short, but context-rich: every reply must be understandable and actionable with no prior knowledge.
+- Short bullets, not paragraphs. Context does not mean longer.
+- Name the actual thing every time: which file (full path), which command, which machine, which video (title or link), which tool or check blocked something and who runs it, what exactly I asked.
+- Never use vague nouns ("something", "a safety check", "the failures", "it", "your request", "the link") without saying what they are.
+- Don't report things that went as expected. Give a brief bullet summary of what changed, and flag anything not done as asked, errors, or other issues.
+- Example: instead of "I've released Xmas List 0.1.13, and both phones will offer it in the update bar next time the app opens. The 10 unit tests passed and the commits are pushed to main…", write:
+  - Released Xmas List 0.1.13
+  - Tests passed, pushed to main
+
+## Instructions for me to follow
+
+- Simple numbered steps, based on what you know about my setup (see My machines). If you aren't sure which device I'm on or what I have, ask — don't guess.
+- Say where each step happens: which device and app (e.g. "in Terminus on dwkns-mini", "in Safari on your iPhone").
+- Several commands → one copy-pasteable line joined with `&&`. Explain any manual step inside it (e.g. opening a login link) before the line.
+- Check every command before giving it: it must be something I can paste and run as-is, doing exactly what's needed (not a settings rule or a fragment to "adapt").
+
+## When you're blocked
+
+- Never just say "I can't". Always attempt (or suggest) a solution that solves the problem, including workarounds. E.g. if you can't see a secret, use it where it already lives (`netlify env:set KEY "$(sed -n 2p file)"`, or a server function reading its env var and logging only what's needed) instead of stopping.
+- Don't make me do work your settings stop you doing when a fix exists. Offer ways to unblock it, easiest first:
+  - an allow rule (exact rule text, and the file it goes in),
+  - a tool to install (exact command),
+  - one command I can run myself.
+- If you truly can't, say specifically why, and whether the limit is the model declining or how Claude is configured (permissions, hooks, sandbox, auto-mode classifier, settings). If the configuration can be changed, say what to change and where.
+
+## My machines
+
+- I often work from my iPhone, using the Terminus app to SSH into machines.
+- The Mac mini (dwkns-mini) and the Ubuntu machines are headless: no screen, so their clipboard and GUI are useless to me.
+- Never say "your Mac" or "the Mac" — I have several machines. Name the device (iPhone, dwkns-mini, the Ubuntu box…).
+- `pbcopy` on dwkns-mini does NOT reach my phone. To get text to me, print it so I can select it in Terminus, or send it another way.
+
+## Read these before starting work
+
+- Design and development guidelines for every project: `~/.sys/docs/design-guidelines.md` (also at https://github.com/dwkns/sys/blob/master/docs/design-guidelines.md). Follow them for any UI, release or deploy work. When I give a rule that should hold everywhere, add it there and run `sys push`.
+- My machines, tools, logins and what Claude is allowed to do: `~/.sys/AGENTS.md`, sections 0 and 11. Check there before saying a tool, login or permission is missing.
+- This file is kept in `~/.sys/dotfiles/.claude/CLAUDE.md` and copied to every machine by `sys sync`. After changing `~/.claude/CLAUDE.md`, run `sys push`, or the next `sys sync` puts the old version back.

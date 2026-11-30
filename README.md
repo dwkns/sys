@@ -252,6 +252,9 @@ bin/ssh-access               the one command for a machine that does not run sys
 bin/ssh-reach                Tailscale name or NAME.local? the aliases ask this
 bin/ai-brief                 `sys ai` — the repo explained, generated from the repo
 bin/claude-sessions          starts the Claude Code sessions in tmux; run at login by a LaunchAgent
+bin/claude-settings          Claude Code's permission rules, merged into ~/.claude/settings.json by sync
+dotfiles/.claude/CLAUDE.md   how Claude should work with me; copied to every machine
+docs/design-guidelines.md    the design and development rules for every project
 config/claude-sessions       which conversations those are, and on which machine
 config/ssh/access            who may log in where, and as which account
 config/ssh/no-sys            machines that cannot run sys; their access is pushed to them
