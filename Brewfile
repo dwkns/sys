@@ -14,6 +14,16 @@ brew "duti"             # sets Ghostty as the default terminal
 brew "mas"              # App Store installs
 brew "wget"             # file retriever
 
+# ── Development tools the Claude sessions reach for ──────────────────────────
+brew "cloudflare-wrangler"  # wrangler: Cloudflare Workers and Pages
+brew "imagemagick"      # magick / compare: image diffs
+brew "ruff"             # Python linter
+brew "colima"           # runs Docker with no desktop app (headless-friendly)
+brew "docker"           # the docker command; `colima start` gives it an engine
+cask "gcloud-cli"       # gcloud: Google Cloud
+tap "cameroncooke/axe"
+brew "cameroncooke/axe/axe"   # tap, swipe and drag in the iOS simulator
+
 # Native gem build dependencies. mise installs Ruby as a prebuilt binary, so
 # these are not needed for `mise install` — but gems with C extensions
 # (nokogiri, sqlite3, ffi) fail to build without them.
