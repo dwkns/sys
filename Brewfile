@@ -6,6 +6,7 @@
 # ── CLI ──────────────────────────────────────────────────────────────────────
 brew "git"
 brew "gh"
+brew "netlify-cli"      # netlify: deploys and site settings
 brew "tmux"
 brew "jq"
 brew "mise"             # ruby / node / python versions
