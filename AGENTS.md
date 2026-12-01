@@ -173,6 +173,7 @@ state is carried by the status next to it, not by dimming the command.
 | `lib/tmux.sh` | `sys tmux` — a guide, `list`, `NAME` to go into a session, and `claude [restart|fresh [NAME]]`, which runs `bin/claude-sessions` here or over ssh |
 | `bin/ai-brief` | `sys ai` — this file's companion, generated: commands, config, machines, state |
 | `bin/claude-sessions` | Starts the Claude Code sessions in `config/claude-sessions` in tmux. Run at login by a LaunchAgent. `--restart [NAME]` ends and restarts them; `--fresh [NAME]` gives running ones a new Remote Control identity |
+| `bin/agent-bridge` | MCP server (stdio, Python standard library) for other AI apps: `list_sessions`, `read_session`, `send_to_session` (tmux paste + Enter) on dwkns-mini's Claude sessions, over ssh unless run on the mini, and `note_for_codebot`, which appends to `~/.sys/.state/codebot-inbox.md` on the mini (gitignored; Grok Bot reads it). Registered for Antigravity by `dotfiles/.gemini/config/mcp_config.json`, an ordinary dotfile, so a server added in Antigravity's own UI must be added there too or the next sync puts it in `.drift/`. `agent-bridge --test` lists the sessions and reads `house-style`. Added 1 December 2026 |
 | `dotfiles/Library/LaunchAgents/com.dwkns.claude-sessions.plist` | Runs `bin/claude-sessions` at login |
 | `dotfiles/.config/tmux/ssh.sh` | The `ssh HOST tmux [NAME]` wrapper |
 | `dotfiles/.config/zsh/completions/_sys` | Tab completion for `sys` |

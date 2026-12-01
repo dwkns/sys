@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""MCP server (stdio) that lets another AI app use the Claude sessions on dwkns-mini.
+
+Registered in Antigravity by `dotfiles/.gemini/config/mcp_config.json`. Any app
+that speaks MCP over stdio can run it the same way. Standard library only.
+
+Tools:
+  list_sessions                   the tmux sessions on dwkns-mini, and the folder
+                                  and conversation each runs (config/claude-sessions)
+  read_session(session, lines)    the last LINES lines of a session's screen
+  send_to_session(session, text)  paste TEXT into a session's prompt and press Enter
+  note_for_codebot(text)          append a timestamped line to the Grok Bot inbox,
+                                  ~/.sys/.state/codebot-inbox.md on dwkns-mini
+
+On dwkns-mini it runs tmux directly; anywhere else it goes over ssh.
+`agent-bridge --test` runs list_sessions and read_session house-style and exits.
+"""
+import json
+import os
+import re
+import socket
+import subprocess
+import sys
+import time
+
+MINI_NAME = "dwkns-mini"
+MINI_SSH = "dwkns@dwkns-mini.tail75564c.ts.net"
+TMUX = "/opt/homebrew/bin/tmux"
+INBOX = "~/.sys/.state/codebot-inbox.md"
+ROOT_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+SESSION_RE = re.compile(r"^[A-Za-z0-9_.-]{1,40}$")
+
+
+def on_mini():
+    return socket.gethostname().split(".")[0].lower() == MINI_NAME
+
+
+def run_on_mini(script, stdin_text=None, timeout=20):
+    """Run a bash script on dwkns-mini; return stdout or raise RuntimeError."""
+    if on_mini():
+        cmd = ["bash", "-c", script]
+    else:
+        cmd = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", MINI_SSH,
+               "bash -c " + sh_quote(script)]
+    try:
+        p = subprocess.run(cmd, input=stdin_text, capture_output=True, text=True,
+                           timeout=timeout, stdin=None if stdin_text is not None else subprocess.DEVNULL)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("timed out reaching dwkns-mini (is Tailscale on?)")
+    if p.returncode != 0:
+        raise RuntimeError((p.stderr or p.stdout).strip() or "exit %d" % p.returncode)
+    return p.stdout
+
+
+def sh_quote(s):
+    return "'" + s.replace("'", "'\\''") + "'"
+
+
+def configured_sessions():
+    rows = {}
+    try:
+        with open(os.path.join(ROOT_DIR, "config", "claude-sessions")) as f:
+            for line in f:
+                if line.lstrip().startswith("#") or "|" not in line:
+                    continue
+                parts = [x.strip() for x in line.split("|")]
+                if len(parts) >= 4 and parts[0] == MINI_NAME:
+                    rows[parts[1]] = {"folder": parts[2], "conversation": parts[3]}
+    except OSError:
+        pass
+    return rows
+
+
+def live_sessions():
+    out = run_on_mini(TMUX + " list-sessions -F '#{session_name}'")
+    return [s for s in out.split() if s]
+
+
+def check_session(name):
+    if not isinstance(name, str) or not SESSION_RE.match(name):
+        raise RuntimeError("not a session name: %r" % (name,))
+    live = live_sessions()
+    if name not in live:
+        raise RuntimeError("no tmux session %r on dwkns-mini. Running: %s" % (name, ", ".join(live)))
+
+
+def tool_list_sessions(args):
+    conf = configured_sessions()
+    lines = []
+    for s in live_sessions():
+        c = conf.get(s)
+        lines.append("%s  %s  %s" % (s, c["folder"], c["conversation"]) if c else "%s  (not a configured Claude session)" % s)
+    return "\n".join(lines) or "no tmux sessions on dwkns-mini"
+
+
+def tool_read_session(args):
+    name = args.get("session")
+    check_session(name)
+    n = int(args.get("lines") or 60)
+    n = max(1, min(n, 2000))
+    return run_on_mini("%s capture-pane -p -J -t %s -S -%d | sed -e :a -e '/^\\n*$/{$d;N;ba' -e '}'"
+                       % (TMUX, sh_quote("=" + name + ":"), n)).rstrip() or "(screen is empty)"
+
+
+def tool_send_to_session(args):
+    name = args.get("session")
+    text = args.get("message")
+    if not isinstance(text, str) or not text.strip():
+        raise RuntimeError("message is empty")
+    check_session(name)
+    t = sh_quote("=" + name + ":")
+    buf = "agent-bridge-%d" % os.getpid()
+    run_on_mini("%s load-buffer -b %s - && %s paste-buffer -p -d -b %s -t %s && sleep 0.5 && %s send-keys -t %s Enter"
+                % (TMUX, buf, TMUX, buf, t, TMUX, t), stdin_text=text)
+    return "sent %d characters to %s. Read it back with read_session in a minute." % (len(text), name)
+
+
+def tool_note_for_codebot(args):
+    text = args.get("text")
+    if not isinstance(text, str) or not text.strip():
+        raise RuntimeError("text is empty")
+    stamp = time.strftime("%Y-%m-%d %H:%M %Z")
+    src = socket.gethostname().split(".")[0]
+    line = "- %s (%s, via agent-bridge): %s\n" % (stamp, src, " ".join(text.split()))
+    run_on_mini("f=%s; mkdir -p \"$(dirname \"$f\")\" && cat >> \"$f\"" % INBOX.replace("~", "$HOME", 1),
+                stdin_text=line)
+    return "noted in %s on dwkns-mini" % INBOX
+
+
+S = {"type": "string"}
+TOOLS = [
+    {"name": "list_sessions",
+     "description": "List the tmux sessions on dwkns-mini. Each configured one runs a Claude Code session in a project folder (frame, lifts, youpods, screenviewer, sys, millhouse, media-stack, house-style).",
+     "inputSchema": {"type": "object", "properties": {}}, "fn": tool_list_sessions},
+    {"name": "read_session",
+     "description": "Read the last lines of a Claude session's screen on dwkns-mini, to see its answer or whether it is busy.",
+     "inputSchema": {"type": "object", "properties": {"session": dict(S, description="tmux session name, from list_sessions"),
+                                                       "lines": {"type": "integer", "description": "how many lines, default 60"}},
+                     "required": ["session"]}, "fn": tool_read_session},
+    {"name": "send_to_session",
+     "description": "Type a message into a Claude session's prompt on dwkns-mini and press Enter. Read the session first: do not send while it is mid-task or showing a question.",
+     "inputSchema": {"type": "object", "properties": {"session": dict(S, description="tmux session name, from list_sessions"),
+                                                       "message": dict(S, description="what to say to that Claude session")},
+                     "required": ["session", "message"]}, "fn": tool_send_to_session},
+    {"name": "note_for_codebot",
+     "description": "Leave a note for Grok Bot (the user's other assistant). Appends one timestamped line to ~/.sys/.state/codebot-inbox.md on dwkns-mini, which Grok Bot reads.",
+     "inputSchema": {"type": "object", "properties": {"text": dict(S, description="the note")}, "required": ["text"]},
+     "fn": tool_note_for_codebot},
+]
+BY_NAME = {t["name"]: t for t in TOOLS}
+
+
+def reply(msg_id, result=None, error=None):
+    out = {"jsonrpc": "2.0", "id": msg_id}
+    if error:
+        out["error"] = error
+    else:
+        out["result"] = result
+    sys.stdout.write(json.dumps(out) + "\n")
+    sys.stdout.flush()
+
+
+def handle(msg):
+    method, msg_id, params = msg.get("method"), msg.get("id"), msg.get("params") or {}
+    if msg_id is None:
+        return  # notification
+    if method == "initialize":
+        reply(msg_id, {"protocolVersion": params.get("protocolVersion", "2025-06-18"),
+                       "capabilities": {"tools": {}},
+                       "serverInfo": {"name": "agent-bridge", "version": "1.0"}})
+    elif method == "ping":
+        reply(msg_id, {})
+    elif method == "tools/list":
+        reply(msg_id, {"tools": [{k: v for k, v in t.items() if k != "fn"} for t in TOOLS]})
+    elif method == "tools/call":
+        tool = BY_NAME.get(params.get("name"))
+        if not tool:
+            reply(msg_id, error={"code": -32602, "message": "unknown tool %r" % params.get("name")})
+            return
+        try:
+            text, is_err = tool["fn"](params.get("arguments") or {}), False
+        except Exception as e:  # report every failure to the caller as tool output
+            text, is_err = "error: %s" % e, True
+        reply(msg_id, {"content": [{"type": "text", "text": text}], "isError": is_err})
+    else:
+        reply(msg_id, error={"code": -32601, "message": "method not found: %s" % method})
+
+
+def main():
+    if sys.argv[1:] == ["--test"]:
+        print(tool_list_sessions({}))
+        print("---")
+        print(tool_read_session({"session": "house-style", "lines": 15}))
+        return
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            reply(None, error={"code": -32700, "message": "parse error"})
+            continue
+        handle(msg)
+
+
+if __name__ == "__main__":
+    main()

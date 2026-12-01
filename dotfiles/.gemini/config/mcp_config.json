@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "agent-bridge": {
+      "command": "/usr/bin/python3",
+      "args": ["/Users/dwkns/.sys/bin/agent-bridge"]
+    }
+  }
+}

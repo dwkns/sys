@@ -209,6 +209,12 @@ project's folder. A session that is busy is left alone, and so is the one you
 run the command from inside: there, type `/remote-control`, choose
 Disconnect, then `/remote-control TITLE`.
 
+**Other AI apps can use these sessions.** Antigravity on the M5 has a
+connector called `agent-bridge` (`bin/agent-bridge`, registered in
+`~/.gemini/config/mcp_config.json`). Through it, Antigravity can list the
+sessions on dwkns-mini, read one's screen, type a message into one, and leave
+a note for Grok Bot in `~/.sys/.state/codebot-inbox.md` on dwkns-mini.
+
 Never archive the live row of a session in the desktop app: that ends its
 Remote Control from every device, and the tmux session is thrown off (code
 4090) each time it reconnects, until it is given a fresh identity.
@@ -260,7 +266,9 @@ bin/ssh-access               the one command for a machine that does not run sys
 bin/ssh-reach                Tailscale name or NAME.local? the aliases ask this
 bin/ai-brief                 `sys ai` — the repo explained, generated from the repo
 bin/claude-sessions          starts the Claude Code sessions in tmux; run at login by a LaunchAgent
+bin/agent-bridge             lets Antigravity (or any MCP app) read and message the Claude sessions
 bin/claude-settings          Claude Code's permission rules, merged into ~/.claude/settings.json by sync
+dotfiles/.gemini/config/mcp_config.json  Antigravity's connectors: agent-bridge
 dotfiles/.claude/CLAUDE.md   how Claude should work with me; copied to every machine
 docs/design-guidelines.md    retired: points to the dwkns house style (dwkns-house-style.netlify.app)
 config/claude-sessions       which conversations those are, and on which machine
