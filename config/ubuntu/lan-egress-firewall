@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# dwkns-ubuntu serves the internet, so it must not start connections to the
+# home network: if it is broken into, it cannot reach the mini, the M5, the
+# NAS or the router's admin page that way. (Over the tailnet it is already
+# held back by the Tailscale policy: tag:server reaches only dwkns-nas:445.)
+#
+# Allowed out on the home network: DNS and NAT-PMP to the router, Tailscale's
+# direct connections (UDP from port 41641) and mDNS replies (UDP from 5353).
+# Replies to connections made *to* this box always pass, so ssh into it over
+# the home network or the tailnet keeps working. The internet, the tailnet
+# (tailscale0) and Docker's own networks are untouched.
+#
+#   sudo bash lan-egress-firewall          add the rules (safe to re-run)
+#   sudo bash lan-egress-firewall undo     remove them again
+#
+# ufw stores the rules itself, so they survive a reboot. Change LAN_IF if the
+# Ethernet adapter changes (ip -br link), ROUTER/ROUTER6 if the router does.
+set -euo pipefail
+LAN_IF=enx9c69d3ac296c
+ROUTER=192.168.4.1
+ROUTER6=fd96:deb2:5a65:1::1
+TAG="sys lan-egress"
+
+rules() {
+  # allows first: ufw stops at the first rule that matches
+  echo "allow out on $LAN_IF to $ROUTER port 53 comment '$TAG: DNS to router'"
+  echo "allow out on $LAN_IF to $ROUTER6 port 53 comment '$TAG: DNS to router'"
+  echo "allow out on $LAN_IF proto udp to $ROUTER port 5351 comment '$TAG: NAT-PMP for Tailscale'"
+  echo "allow out on $LAN_IF proto udp from any port 41641 comment '$TAG: Tailscale direct'"
+  echo "allow out on $LAN_IF proto udp from any port 5353 comment '$TAG: mDNS replies'"
+  for net in 192.168.0.0/16 10.0.0.0/8 169.254.0.0/16 fc00::/7 fe80::/10; do
+    for p in tcp udp; do
+      echo "reject out on $LAN_IF proto $p to $net comment '$TAG: no new connections into the home network'"
+    done
+  done
+}
+
+if [[ "${1:-}" == "undo" ]]; then
+  rules | while read -r r; do eval "ufw delete $r" >/dev/null 2>&1 || true; done
+  echo "removed"; exit 0
+fi
+rules | while read -r r; do eval "ufw $r"; done
+ufw reload >/dev/null
+echo "applied"

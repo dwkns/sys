@@ -242,6 +242,9 @@ case "$cmd" in
     # Brewfile. Edit config/dock, sys push, and every machine follows.
     run_once dock "$(fingerprint "$ROOT_DIR/config/dock" "$ROOT_DIR/bin/set-dock")" configure_dock
     run_once desktop "$(fingerprint "$ROOT_DIR/config/desktop-colour" "$ROOT_DIR/bin/set-desktop-colour")" set_desktop_colour
+    # The nightly encrypted state backup (docs/DISASTER-RECOVERY.md): its
+    # LaunchAgent, rewritten when the script changes.
+    run_once state-backup "$(fingerprint "$ROOT_DIR/bin/state-backup")" "$ROOT_DIR/bin/state-backup" --install
 
     if [[ "$before" == "$after" && "${SYNC_CHANGED:-0}" == "0" && "$brew_changed" == "0" && "${FORCE:-0}" != "1" ]]; then
       ok "Already up to date — nothing to apply"

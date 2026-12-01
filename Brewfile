@@ -14,6 +14,8 @@ brew "uv"               # python packages + venvs
 brew "duti"             # sets Ghostty as the default terminal
 brew "mas"              # App Store installs
 brew "wget"             # file retriever
+brew "age"              # encrypts the nightly state backup (bin/state-backup)
+brew "zstd"             # compresses it
 
 # ── Development tools the Claude sessions reach for ──────────────────────────
 brew "wrangler"         # wrangler: Cloudflare Workers and Pages

@@ -1,0 +1,14 @@
+[Unit]
+Description=Block Docker containers from the tailnet and home network
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/docker-egress-guard
+ExecStop=/usr/local/sbin/docker-egress-guard stop
+
+[Install]
+WantedBy=docker.service

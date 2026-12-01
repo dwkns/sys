@@ -212,6 +212,13 @@ Never archive the live row of a session in the desktop app: that ends its
 Remote Control from every device, and the tmux session is thrown off (code
 4090) each time it reconnects, until it is given a fresh identity.
 
+## If everything is stolen
+
+`docs/DISASTER-RECOVERY.md`: what is backed up where, how to rebuild every
+machine from nothing, the gaps still open, and a checklist for every quarter.
+Every Mac makes an encrypted copy of its Claude, Cursor and unpushed git state
+in iCloud Drive each night (`bin/state-backup`, set up by `sys sync`).
+
 ## Starting over
 
 `sys remove` removes everything setup installed — Homebrew and its packages,

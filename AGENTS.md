@@ -148,6 +148,8 @@ state is carried by the status next to it, not by dimming the command.
 | `install.sh` | One-line installer for a new Mac. Waits for Xcode CLT, clones the repo, `exec bin/sys setup --yes` |
 | `bin/sys` | The only command. Dispatcher plus the body of every command |
 | `bin/ssh-access` | One-line installer for a machine that is not a Mac (the Ubuntu box) |
+| `bin/state-backup` | Nightly encrypted (age) copy of Claude/Cursor state, unpushed git work and the Ubuntu box's Listen Later state, to iCloud Drive `sys-backups/`. LaunchAgent installed by `sys sync` (`run_once state-backup`). Private key only in 1Password, Mini-only, "sys - State backup key"; public key `config/backup/age-recipient.txt`. See `docs/DISASTER-RECOVERY.md` |
+| `config/ubuntu/` | The Ubuntu box's firewall extras, applied by hand: `lan-egress-firewall` (ufw) and `docker-egress-guard` (+ `.service`). `docs/ubuntu-box.md`, "Security settings" |
 | `lib/common.sh` | Colours, logging, `run`, `confirm`, `ask_timeout`, `header` |
 | `lib/sync.sh` | Repo ⇄ system file mirroring, git plumbing, GitHub device login |
 | `lib/setup.sh` | Homebrew, mise, App Store, macOS settings, sudo, MailExporter, Paywall Down, naming, removal |
@@ -746,6 +748,14 @@ asks for.
 ---
 
 ## 10. State of play — 30 November 2026
+
+**1 December 2026: security review and disaster recovery.** Ubuntu is tagged
+`tag:server` in Tailscale (reaches only `dwkns-nas:445`), and its host and
+containers cannot open connections into the home network (`config/ubuntu/`,
+`docs/ubuntu-box.md`). Mini to M5 ssh works and is intended. The nightly
+encrypted state backup (`bin/state-backup`) runs on both Macs; restore and
+open gaps are in `docs/DISASTER-RECOVERY.md`. Passwords stay on for sshd by
+the user's choice; read that file, section 6, before suggesting otherwise.
 
 Dated on purpose. Everything here can be checked with the command beside it;
 trust the command over the sentence.

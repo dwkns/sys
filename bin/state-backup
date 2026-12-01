@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# state-backup — an encrypted, off-site copy of what git and 1Password do not
+# already hold, so a burglary that takes every machine loses no work.
+#
+#   state-backup              make one now
+#   state-backup --dry-run    say what would go in, write nothing
+#   state-backup --list       the copies kept, and when the last one ran
+#   state-backup --install    run it every night at 02:15 (a LaunchAgent)
+#   state-backup --uninstall  stop running it every night
+#
+# What goes in, per Mac:
+#   claude    ~/.claude (Claude Code chats, projects, memory, settings) and
+#             ~/.claude.json, without caches
+#   desktop   the Claude desktop app's own state, without caches and VM images
+#   cursor    Cursor's settings, chats and workspace state, and ~/.cursor
+#             without extensions
+#   git       every repo under ~/Developer that has anything not on GitHub
+#             (no remote, local-only commits or branches, stashes, or changed
+#             files in any worktree): a git bundle of all of it, plus the
+#             changed and new files themselves (each under 50 MB)
+#   ubuntu    (when dwkns-ubuntu answers) Listen Later's data/ without the
+#             audio, and the .env files of Listen Later and Lift
+#
+# Encrypted with age to the public key in config/backup/age-recipient.txt.
+# The private key is only in 1Password: item "sys - State backup key".
+# Written to iCloud Drive, sys-backups/<machine>/. A Mac with no iCloud (the
+# mini) sends its copy to the M5's iCloud Drive over ssh, and keeps the
+# newest copy locally until that works. The newest KEEP copies are kept.
+#
+# Restore: docs/DISASTER-RECOVERY.md, "Bringing back the state".
+set -euo pipefail
+umask 077
+export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+RECIPIENTS="$ROOT/config/backup/age-recipient.txt"
+HOST="$(scutil --get LocalHostName 2>/dev/null || hostname -s)"
+ICLOUD="$HOME/Library/Mobile Documents/com~apple~CloudDocs"
+REL="sys-backups/$HOST"
+LOCAL="$HOME/Library/Application Support/sys-backups"
+STATUS="$ROOT/.state/state-backup-last"
+LABEL="com.dwkns.sys.state-backup"
+PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+ICLOUD_HOST="dwkns-m5"       # the Mac whose iCloud Drive takes other Macs' copies
+KEEP=4
+MAX_FILE=$((50 * 1024 * 1024))
+DRY=0
+
+say() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$*"; }
+
+case "${1:-}" in
+  --dry-run) DRY=1 ;;
+  --list)
+    [[ -f "$STATUS" ]] && cat "$STATUS" || echo "never run on $HOST"
+    ls -lh "$ICLOUD/$REL" 2>/dev/null || ls -lh "$LOCAL" 2>/dev/null || true
+    exit 0 ;;
+  --install)
+    mkdir -p "$(dirname "$PLIST")" "$ROOT/.state"
+    cat > "$PLIST" <<PL
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>Label</key><string>$LABEL</string>
+  <key>ProgramArguments</key><array><string>$ROOT/bin/state-backup</string></array>
+  <key>StartCalendarInterval</key><dict><key>Hour</key><integer>2</integer><key>Minute</key><integer>15</integer></dict>
+  <key>StandardOutPath</key><string>$ROOT/.state/state-backup.log</string>
+  <key>StandardErrorPath</key><string>$ROOT/.state/state-backup.log</string>
+  <key>LowPriorityIO</key><true/>
+  <key>Nice</key><integer>10</integer>
+</dict></plist>
+PL
+    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+    launchctl bootstrap "gui/$(id -u)" "$PLIST"
+    echo "installed: runs every night at 02:15 (missed runs happen on wake)"; exit 0 ;;
+  --uninstall)
+    launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
+    rm -f "$PLIST"; echo "removed"; exit 0 ;;
+  "") ;;
+  *) sed -n '2,12p' "$0"; exit 2 ;;
+esac
+
+command -v age >/dev/null && command -v zstd >/dev/null || { say "need age and zstd (brew install age zstd)"; exit 1; }
+[[ -s "$RECIPIENTS" ]] || { say "no public key at $RECIPIENTS"; exit 1; }
+
+STAGE="$(mktemp -d)"; trap 'rm -rf "$STAGE"' EXIT
+mkdir -p "$STAGE/git"
+
+# 1. Claude Code
+if [[ -d "$HOME/.claude" ]]; then
+  say "claude: ~/.claude"
+  [[ $DRY == 1 ]] || tar -C "$HOME" -cf "$STAGE/claude.tar" \
+    --exclude='.claude/cache' --exclude='.claude/statsig' --exclude='.claude/shell-snapshots' \
+    --exclude='.claude/local' --exclude='*.lock' .claude $( [[ -f "$HOME/.claude.json" ]] && echo .claude.json ) 2>/dev/null || true
+fi
+
+# 2. The Claude desktop app
+APP="$HOME/Library/Application Support/Claude"
+if [[ -d "$APP" ]]; then
+  say "desktop: Claude app state"
+  [[ $DRY == 1 ]] || tar -C "$HOME/Library/Application Support" -cf "$STAGE/claude-desktop.tar" \
+    --exclude='Claude/vm_bundles' --exclude='Claude/Cache' --exclude='Claude/Code Cache' \
+    --exclude='Claude/GPUCache' --exclude='Claude/Shared Dictionary' --exclude='Claude/claude-code-vm' \
+    --exclude='Claude/claude-code' --exclude='Claude/DawnGraphiteCache' --exclude='Claude/DawnWebGPUCache' \
+    --exclude='*.lock' --exclude='Singleton*' Claude 2>/dev/null || true
+fi
+
+# 3. Cursor
+if [[ -d "$HOME/Library/Application Support/Cursor/User" || -d "$HOME/.cursor" ]]; then
+  say "cursor: settings, chats, ~/.cursor"
+  [[ $DRY == 1 ]] || tar -C "$HOME" -cf "$STAGE/cursor.tar" --exclude='.cursor/extensions' \
+    $( [[ -d "$HOME/Library/Application Support/Cursor/User" ]] && echo "Library/Application Support/Cursor/User" ) \
+    $( [[ -d "$HOME/.cursor" ]] && echo .cursor ) 2>/dev/null || true
+fi
+
+# 4. Git work that is not on GitHub
+find "$HOME/Developer" -maxdepth 4 -name .git -not -path '*/node_modules/*' 2>/dev/null | while IFS= read -r g; do
+  repo="$(dirname "$g")"
+  git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || continue
+  # A linked worktree is covered by its main repo below.
+  main="$(git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n '1s/^worktree //p')"
+  [[ -z "$main" || "$main" == "$repo" ]] || continue
+  why=""
+  git -C "$repo" remote get-url origin >/dev/null 2>&1 || why="no remote"
+  [[ -z "$why" && -n "$(git -C "$repo" log --branches --not --remotes --oneline 2>/dev/null | head -1)" ]] && why="local commits"
+  [[ -z "$why" && -n "$(git -C "$repo" stash list 2>/dev/null | head -1)" ]] && why="stash"
+  changed=""
+  while IFS= read -r wt; do
+    [[ -n "$(git -C "$wt" status --porcelain 2>/dev/null | head -1)" ]] && changed=1
+  done < <(git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+  [[ -z "$why" && -n "$changed" ]] && why="changed files"
+  [[ -n "$why" ]] || continue
+  name="$(printf '%s' "${repo#$HOME/}" | tr '/ ' '__')"
+  say "git: ${repo#$HOME/} ($why)"
+  [[ $DRY == 1 ]] && continue
+  if [[ -n "$(git -C "$repo" rev-parse --all 2>/dev/null | head -1)" ]]; then
+    git -C "$repo" bundle create "$STAGE/git/$name.bundle" --all >/dev/null 2>&1 || say "  bundle failed"
+  fi
+  # Changed and new files, from every worktree, without anything ignored.
+  i=0
+  while IFS= read -r wt; do
+    i=$((i + 1)); list="$STAGE/git/$name.$i.files"
+    ( cd "$wt" && git ls-files -m -o --exclude-standard -z 2>/dev/null ) | while IFS= read -r -d '' f; do
+      [[ -f "$wt/$f" ]] || continue
+      [[ $(stat -f%z "$wt/$f" 2>/dev/null || stat -c%s "$wt/$f") -le $MAX_FILE ]] && printf '%s\0' "$f"
+    done > "$list"
+    if [[ -s "$list" ]]; then
+      printf '%s\n' "$wt" > "$STAGE/git/$name.$i.path"
+      tar -C "$wt" --null -T "$list" -cf "$STAGE/git/$name.$i.worktree.tar" 2>/dev/null || true
+    fi
+    rm -f "$list"
+  done < <(git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+done
+
+# 5. dwkns-ubuntu's state that has no backup of its own (from the mini only)
+if [[ "$HOST" == "dwkns-mini" ]] && ssh -o BatchMode=yes -o ConnectTimeout=8 ubuntu true 2>/dev/null; then
+  say "ubuntu: Listen Later data (no audio), .env files"
+  [[ $DRY == 1 ]] || ssh -o BatchMode=yes ubuntu \
+    'tar -C ~ -cf - --exclude=listen-later/data/media listen-later/data listen-later/.env lift/.env 2>/dev/null' \
+    > "$STAGE/ubuntu.tar" || say "  ubuntu copy failed"
+fi
+
+[[ $DRY == 1 ]] && { say "dry run: nothing written"; exit 0; }
+
+STAMP="$(date +%Y%m%d-%H%M)"
+FILE="$HOST-$STAMP.tar.zst.age"
+mkdir -p "$LOCAL"
+tar -C "$STAGE" -cf - . | zstd -q -T0 -10 | age -R "$RECIPIENTS" > "$LOCAL/$FILE.part"
+mv "$LOCAL/$FILE.part" "$LOCAL/$FILE"
+SIZE="$(du -h "$LOCAL/$FILE" | cut -f1)"
+
+prune_local() { ls -1t "$1"/*.tar.zst.age 2>/dev/null | tail -n +$(($2 + 1)) | while IFS= read -r f; do rm -f "$f"; done; }
+
+if [[ -d "$ICLOUD" ]]; then
+  mkdir -p "$ICLOUD/$REL"
+  mv "$LOCAL/$FILE" "$ICLOUD/$REL/$FILE"
+  prune_local "$ICLOUD/$REL" "$KEEP"
+  where="iCloud Drive/$REL"
+  # Copies other Macs left locally while this one was away are theirs to send.
+else
+  # No iCloud here: hand it to the Mac that has it. Keep the newest locally
+  # either way, so a failed hand-over loses nothing.
+  where="$LOCAL (not sent)"
+  if ssh -o BatchMode=yes -o ConnectTimeout=8 m5 true 2>/dev/null; then
+    while IFS= read -r f; do
+      b="$(basename "$f")"
+      if ssh -o BatchMode=yes m5 "d=\"\$HOME/Library/Mobile Documents/com~apple~CloudDocs/$REL\"; mkdir -p \"\$d\"; if [ ! -s \"\$d/$b\" ]; then cat > \"\$d/$b.part\" && mv -f \"\$d/$b.part\" \"\$d/$b\"; fi; ls -1t \"\$d\"/*.tar.zst.age | tail -n +$((KEEP + 1)) | while IFS= read -r x; do rm -f \"\$x\"; done" < "$f"; then
+        where="iCloud Drive/$REL on $ICLOUD_HOST"
+      fi
+    done < <(ls -1t "$LOCAL"/*.tar.zst.age 2>/dev/null | head -n "$KEEP")
+  fi
+  prune_local "$LOCAL" 1
+fi
+mkdir -p "$(dirname "$STATUS")"
+say "ok: $FILE ($SIZE) -> $where" | tee "$STATUS"

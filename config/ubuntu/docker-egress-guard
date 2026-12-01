@@ -1,0 +1,22 @@
+#!/bin/sh
+# Stop Docker containers on dwkns-ubuntu from opening connections to the
+# tailnet or the home network. The containers serve the internet (through the
+# Cloudflare tunnel), so if one is broken into it must not be able to reach
+# the mini, the M5 or the NAS. Replies to connections made *to* the
+# containers still pass, and DNS to the router is allowed.
+# Installed by hand; see docs/ubuntu-box.md in dwkns/sys. Undo:
+#   sudo systemctl disable --now docker-egress-guard
+set -e
+IPT=/usr/sbin/iptables
+SRC=172.16.0.0/12          # every Docker network on this box
+DNS=192.168.4.1            # the router, upstream DNS for containers
+$IPT -N DOCKER-USER 2>/dev/null || true
+$IPT -F DOCKER-USER
+[ "$1" = stop ] && exit 0
+$IPT -A DOCKER-USER -m conntrack --ctstate ESTABLISHED,RELATED -j RETURN
+$IPT -A DOCKER-USER -s $SRC -d $DNS -p udp --dport 53 -j RETURN
+$IPT -A DOCKER-USER -s $SRC -d $DNS -p tcp --dport 53 -j RETURN
+for NET in 100.64.0.0/10 192.168.0.0/16 10.0.0.0/8 169.254.0.0/16; do
+  $IPT -A DOCKER-USER -s $SRC -d $NET -j REJECT --reject-with icmp-admin-prohibited
+done
+$IPT -A DOCKER-USER -j RETURN

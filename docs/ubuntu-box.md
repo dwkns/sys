@@ -131,11 +131,36 @@ that is broken into must not reach the mini, the M5 or the NAS. Replies to
 connections made to them (Cloudflare tunnel, the tailnet on 8080) still pass.
 The rules live in Docker's `DOCKER-USER` chain, written by
 `/usr/local/sbin/docker-egress-guard` from the systemd unit
-`docker-egress-guard.service`, which runs whenever Docker starts. Check with
+`docker-egress-guard.service`, which runs whenever Docker starts. Both files
+are kept in `config/ubuntu/`; to install on a new box:
+`sudo install -m 755 ~/.sys/config/ubuntu/docker-egress-guard /usr/local/sbin/`,
+`sudo install -m 644 ~/.sys/config/ubuntu/docker-egress-guard.service /etc/systemd/system/`,
+`sudo systemctl daemon-reload && sudo systemctl enable --now docker-egress-guard`. Check with
 `sudo iptables -S DOCKER-USER`; undo with
 `sudo systemctl disable --now docker-egress-guard`. If the router's address
 changes, change `DNS=` in the script, or containers lose DNS. Added 1 December
 2026.
+
+**No new connections into the home network.** The box itself (not only its
+containers) cannot open connections to `192.168.0.0/16`, `10.0.0.0/8`,
+`169.254.0.0/16` or the home network's IPv6 (`fc00::/7`, `fe80::/10`) on the
+Ethernet port. The exceptions are DNS and NAT-PMP to the router, Tailscale's
+direct connections (UDP from 41641) and mDNS replies. Replies to connections
+made to the box always pass, so ssh in over the home network or the tailnet
+works as before. The NAS media share is reached over Tailscale
+(`100.95.245.72:445`), so it is not affected. The rules are ufw's own, so they
+survive a reboot, and each carries the comment `sys lan-egress`. They come from
+`config/ubuntu/lan-egress-firewall`:
+
+```bash
+sudo bash ~/.sys/config/ubuntu/lan-egress-firewall        # add (safe to re-run)
+sudo bash ~/.sys/config/ubuntu/lan-egress-firewall undo   # remove
+```
+
+If the Ethernet adapter or the router changes, edit `LAN_IF`, `ROUTER` and
+`ROUTER6` at the top first. Over the tailnet the box is held back by the
+Tailscale policy instead: it is tagged `tag:server`, which may reach only
+`dwkns-nas:445`. Both added 1 December 2026.
 
 **SSH**: `sys ssh harden tailnet`. Keys only from the home network; the
 `admin` password is still accepted over Tailscale; X11 forwarding is off. The
