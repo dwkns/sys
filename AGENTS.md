@@ -767,7 +767,11 @@ Remote Control on, all looking the same.
 | `screenviewer` | `~/Developer/ScreenViewer` | ScreenViewer - Main |
 | `sys` | `~/.sys` | sys - Main |
 | `millhouse` | `~/Developer/mill-house` | Mill House - Main |
+| `media-stack` | `~/Developer/media-stack` | Media Stack - Main |
 
+- Media Stack was added on 1 December 2026: one folder holding the YouPods and
+  home-media checkouts (My Media Manager, Listen Later), with its own AGENTS.md.
+  It replaces working on YouPods in `youpods`, which stays until the user retires it.
 - Mill House was added on 23 November. Its GitHub repo is
   `dwkns/christmas-shopping`, to be renamed `dwkns/mill-house`. When it was
   added its tmux session was waiting at Claude Code's "trust this folder?"
