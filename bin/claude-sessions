@@ -68,6 +68,10 @@ has_cmd tmux || { error "tmux is not installed — {{brew install tmux}}"; exit 
 # person would: /remote-control, Disconnect, then /remote-control TITLE. It
 # checks the menu is the one it expects before pressing Enter, and leaves a
 # session alone if it is busy, or is the one this command is running inside.
+# The identity also keeps the repository the folder had when it was made, and
+# the app names the group after that: after a GitHub repo is renamed, or a
+# folder first gets a remote, the session stays under the old name (Mill House
+# showed as "christmas-shopping") or "No folder" until it gets a new identity.
 fresh_one() {
   local name="$1" title="$2" t="=$1:" inside screen
   tmux has-session -t "=$name" 2>/dev/null || { note "$name: not running — {{sys tmux claude}} starts it"; return 0; }
@@ -195,6 +199,20 @@ while IFS='|' read -r name dir title; do
   if [[ ! -d "$dir" ]]; then
     warn "$name: $dir is not there — skipped"; rc=1
     continue
+  fi
+  # Two things that make a session go missing in the Claude apps without any
+  # error here (both found 1 December 2026, media-stack). A folder with no git
+  # remote gives its Remote Control identity no repository, and the desktop app
+  # files that under "No folder" instead of a group of its own. A folder claude
+  # has not been told to trust stops at the trust question before it connects.
+  if ! git -C "$dir" remote get-url origin >/dev/null 2>&1; then
+    warn "$name: $dir has no git remote, so the Claude apps file it under \"No folder\" — give it a GitHub repo, then {{sys tmux claude fresh $name}}"
+  fi
+  if has_cmd jq && [[ -r "$HOME/.claude.json" ]]; then
+    real="$(cd "$dir" && pwd -P)"
+    if [[ "$(jq -r --arg d "$real" '.projects[$d].hasTrustDialogAccepted // false' "$HOME/.claude.json" 2>/dev/null)" != "true" ]]; then
+      warn "$name: claude has not been told to trust $dir, so it will wait at that question — answer it in {{sys tmux $name}}"
+    fi
   fi
 
   cmd="claude --continue"; what="the last conversation used in $dir"

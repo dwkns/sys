@@ -661,7 +661,14 @@ conversation reuses the identity stored in its transcript (the last
 - The sidebar has automatic per-project folders (icon on the header) and
   hand-made groups (icon on each row). A row dragged into a hand-made group
   looks different; that is not a fault.
-The cure for both faults is a new identity: `sys tmux claude fresh [NAME]`
+- The identity also carries the repository the folder had *when it was made*,
+  and the sidebar group is named after it. Renaming the GitHub repo
+  (christmas-shopping → mill-house) left Mill House under "christmas-shopping";
+  a folder with no git remote (media-stack, until it got `dwkns/media-stack`
+  on 1 December 2026) lands under "No folder". `bin/claude-sessions` warns
+  about a folder with no remote, and about one claude has not been told to
+  trust, which waits at the trust question instead of connecting.
+The cure for all three is a new identity: `sys tmux claude fresh [NAME]`
 (`fresh_one` in `bin/claude-sessions`). There is no flag for it, so it drives
 the `/remote-control` menu with `send-keys` and reads the pane to check each
 step. It cannot do the session it is run from inside. If the menu's wording
