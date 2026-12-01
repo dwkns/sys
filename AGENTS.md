@@ -809,7 +809,7 @@ Remote Control on, all looking the same.
 | `media-stack` | `~/Developer/media-stack` | Media Stack - Main |
 
 - Media Stack was added on 1 December 2026: one folder holding the YouPods and
-  home-media checkouts (My Media Manager, Listen Later), with its own AGENTS.md.
+  home-media checkouts (Media Manager, formerly My Media Manager; Listen Later), with its own AGENTS.md.
   It replaces working on YouPods in `youpods`, which stays until the user retires it.
 - Mill House was added on 23 November. Its GitHub repo is
   `dwkns/christmas-shopping`, to be renamed `dwkns/mill-house`. When it was
