@@ -9,6 +9,11 @@ Repo: `~/.sys` on every machine. Remote:
 was `~/.system-config`, cloned from `dwkns/system-install` (section 5, "Where
 the repo lives").
 
+**House style.** The rules for every app and repo the user owns (design, wording, speed, shipping) are
+the dwkns house style: https://dwkns-house-style.netlify.app/house-style.md (people: https://dwkns-house-style.netlify.app; source:
+github.com/dwkns/house-style, on dwkns-mini at `~/Developer/house-style`). `docs/design-guidelines.md`
+here is retired to a pointer to it (1 December 2026).
+
 ---
 
 ## 0. Start here
@@ -37,9 +42,11 @@ applies the repo to a machine, `sys push` saves a machine's state to the repo.
    read back what it wrote (section 7).
 3. Update `README.md`, `man/man1/sys.1`, the usage table in `bin/sys`, the
    completion file and this file, whichever describe the behaviour (section 9).
-4. Commit and push **only when the user asks**. They normally do it
-   themselves with `sys push`, which commits everything as "Update config
-   files". Then `sys sync` on the other machines, or `sys sync all`.
+4. Commit your own finished changes (named files) and push them without asking: the house shipping rule
+   (1 December 2026). Ask first before anything that can't be undone. Don't use `sys push` for this: it
+   commits everything on the machine. The user also saves state themselves with
+   `sys push`, which commits everything as "Update config files". Then `sys sync`
+   on the other machines, or `sys sync all`.
 
 **Working with the user.** Stated by them, more than once:
 
@@ -861,7 +868,7 @@ change.
 |---|---|
 | `~/.claude/CLAUDE.md` | The user's standing instructions: how to reply, how to give steps, what to do when blocked, their machines, and what to read first. Kept as `dotfiles/.claude/CLAUDE.md`, an ordinary dotfile on the Macs and a shared one on Linux. Edited in `~`, it needs `sys push` before the next `sys sync`, like any dotfile |
 | `~/.claude/settings.json` | Permission rules, the auto-mode section, the hook registration. Not a dotfile: Claude Code rewrites it and each machine keeps its own theme, model and plugins. `bin/claude-settings` merges the rules into it on every `sys sync` on a Mac, adding only, writing only on a change. Change a rule there, not in the file |
-| `docs/design-guidelines.md` | Not in `~/.claude`: the design and development rules the user wants in every project, gathered from all the project sessions. `CLAUDE.md` tells every session to read it |
+| `docs/design-guidelines.md` | Retired 1 December 2026: a pointer to the dwkns house style (https://dwkns-house-style.netlify.app), which now holds the rules for every project. `CLAUDE.md` tells every session to read the guide |
 | `~/.claude/hooks/block-secret-reads.py` | Stops a shell command printing a secret. A copy: the source and its tests are in the Lifts project, `~/Developer/lifts/scripts/hooks/` and `scripts/tests/test_block_secret_reads.py`. Change it there, run the tests, then copy it to both machines |
 
 **What `settings.json` holds, and why it is shaped that way** (from the

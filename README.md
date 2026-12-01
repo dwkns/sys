@@ -261,7 +261,7 @@ bin/ai-brief                 `sys ai` — the repo explained, generated from the
 bin/claude-sessions          starts the Claude Code sessions in tmux; run at login by a LaunchAgent
 bin/claude-settings          Claude Code's permission rules, merged into ~/.claude/settings.json by sync
 dotfiles/.claude/CLAUDE.md   how Claude should work with me; copied to every machine
-docs/design-guidelines.md    the design and development rules for every project
+docs/design-guidelines.md    retired: points to the dwkns house style (dwkns-house-style.netlify.app)
 config/claude-sessions       which conversations those are, and on which machine
 config/ssh/access            who may log in where, and as which account
 config/ssh/no-sys            machines that cannot run sys; their access is pushed to them
