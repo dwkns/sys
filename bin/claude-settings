@@ -45,7 +45,7 @@ add = [
     # E Apple builds
     "Bash(xcodebuild *)", "Bash(xcrun *)", "Bash(xcodegen *)", "Bash(fastlane *)",
     # F project scripts
-    "Bash(scripts/*)", "Bash(./scripts/*)",
+    "Bash(scripts/*)", "Bash(./scripts/*)", "Bash(Tools/release.sh *)",
     # G machine upkeep
     "Bash(sys *)", "Bash(tmux *)", "Bash(brew install *)", "Bash(brew list *)",
     "Bash(brew info *)", "Bash(mise *)", "Bash(npm *)", "Bash(launchctl *)",
