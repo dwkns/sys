@@ -124,6 +124,19 @@ sudo ufw allow in on enx9c69d3ac296c to any port 5353 proto udp
 sudo ufw allow 41641/udp && sudo ufw enable
 ```
 
+**Containers** cannot open connections to the tailnet (`100.64.0.0/10`) or
+any private network (`192.168.0.0/16`, `10.0.0.0/8`, `169.254.0.0/16`), apart
+from DNS to the router (`192.168.4.1`). They serve the internet, so a container
+that is broken into must not reach the mini, the M5 or the NAS. Replies to
+connections made to them (Cloudflare tunnel, the tailnet on 8080) still pass.
+The rules live in Docker's `DOCKER-USER` chain, written by
+`/usr/local/sbin/docker-egress-guard` from the systemd unit
+`docker-egress-guard.service`, which runs whenever Docker starts. Check with
+`sudo iptables -S DOCKER-USER`; undo with
+`sudo systemctl disable --now docker-egress-guard`. If the router's address
+changes, change `DNS=` in the script, or containers lose DNS. Added 1 December
+2026.
+
 **SSH**: `sys ssh harden tailnet`. Keys only from the home network; the
 `admin` password is still accepted over Tailscale; X11 forwarding is off. The
 laptop's screen is broken, so the password over Tailscale is the way back in

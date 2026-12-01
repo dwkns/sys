@@ -268,11 +268,22 @@ One file drives it: **`config/ssh/access`**.
 ```
 # machine            account   may be logged into from
 dwkns-m5         dwkns     dwkns-mini
-dwkns-mini        dwkns     dwkns-m5  dwkns-ubuntu
+dwkns-mini       dwkns     dwkns-m5
 ```
 
 Column 1 is the machine's hostname, column 2 the account to log in as, the rest
-are the machines allowed in. `ssh_apply` runs on every sync and does five things
+are the machines allowed in.
+
+**Trust rule: `dwkns-ubuntu` is never in a "from" column.** It serves the
+internet (Lift and Listen Later, through the Cloudflare tunnel), so it is the
+machine most likely to be broken into, and it holds no key that opens another
+machine. The Macs trust each other (`dwkns-mini` <-> `dwkns-m5`): the mini
+already holds the 1Password service token, the signing identities and GitHub,
+so blocking it from the laptop would protect little. Its containers are also
+kept off the tailnet and home network (`docs/ubuntu-box.md`, "Containers").
+Reviewed 1 December 2026.
+
+`ssh_apply` runs on every sync and does five things
 on the local machine:
 
 1. `ssh_make_key` — ed25519 at `~/.ssh/id_ed25519`, no passphrase, made locally

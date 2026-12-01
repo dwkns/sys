@@ -12,6 +12,9 @@
 # codebot is the Grok Bot assistant's computer. It only logs in, over the
 # tailnet, so it has no line of its own: its public key is keys/codebot.pub,
 # added by hand. It may reach dwkns-mini, dwkns-ubuntu and dwkns-nas.
+#
+# dwkns-ubuntu serves the internet, so it is never in a "from" column: if it
+# is broken into, it holds no key to any other machine. See AGENTS.md section 4.
 
 dwkns-m5         dwkns     dwkns-mini  dwkns-iphone
 dwkns-mini       dwkns     dwkns-m5  dwkns-iphone  codebot

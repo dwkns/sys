@@ -64,7 +64,7 @@ One file in the repo says who may log in where:
 # config/ssh/access
 # machine            account   may be logged into from
 dwkns-m5         dwkns     dwkns-mini
-dwkns-mini        dwkns     dwkns-m5  dwkns-ubuntu
+dwkns-mini       dwkns     dwkns-m5
 dwkns-ubuntu     admin     dwkns-m5  dwkns-mini
 ```
 
