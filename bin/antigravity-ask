@@ -1,0 +1,182 @@
+#!/usr/bin/env python3
+"""Ask Antigravity's agent something from outside the app, and print its reply.
+
+  antigravity-ask [--model flash|pro|...] [--title T] "prompt"     new conversation
+  antigravity-ask --to CONVERSATION_ID "message"                   follow-up
+  antigravity-ask --read CONVERSATION_ID                           last reply only
+
+Uses Antigravity's own `agentapi` (~/.gemini/antigravity/bin/agentapi), which
+needs the address and CSRF token of the running app. Only its agent's commands
+get those, so the user asks Antigravity's agent once per app start to run:
+
+  env | grep -E '^ANTIGRAVITY' | sed 's/^/export /' > ~/.antigravity-env && chmod 600 ~/.antigravity-env
+
+This reads only ANTIGRAVITY_LS_ADDRESS and ANTIGRAVITY_CSRF_TOKEN from that file
+(the rest is not shell-safe) and never prints them. The reply is read from the
+conversation's transcript, ~/.gemini/antigravity/brain/ID/.system_generated/logs/transcript.jsonl.
+Mac only (Antigravity runs on dwkns-m5). Standard library only.
+"""
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+
+HOME = os.path.expanduser("~")
+AGENTAPI = os.path.join(HOME, ".gemini/antigravity/bin/agentapi")
+ENV_FILE = os.path.join(HOME, ".antigravity-env")
+BRAIN = os.path.join(HOME, ".gemini/antigravity/brain")
+UUID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+WANTED = ("ANTIGRAVITY_LS_ADDRESS", "ANTIGRAVITY_CSRF_TOKEN")
+REFRESH = ("In Antigravity on dwkns-m5, ask its agent to run: env | grep -E '^ANTIGRAVITY' | "
+           "sed 's/^/export /' > ~/.antigravity-env && chmod 600 ~/.antigravity-env")
+
+
+def die(msg, code=1):
+    sys.stderr.write("antigravity-ask: %s\n" % msg)
+    sys.exit(code)
+
+
+def load_env():
+    env = dict(os.environ)
+    found = {}
+    try:
+        with open(ENV_FILE) as f:
+            for line in f:
+                m = re.match(r"^(?:export\s+)?(ANTIGRAVITY_[A-Z_]+)=(.*)$", line.rstrip("\n"))
+                if m and m.group(1) in WANTED:
+                    v = m.group(2).strip()
+                    if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
+                        v = v[1:-1]
+                    found[m.group(1)] = v
+    except OSError:
+        die("no %s. %s" % (ENV_FILE, REFRESH))
+    missing = [k for k in WANTED if not found.get(k)]
+    if missing:
+        die("%s has no %s. %s" % (ENV_FILE, ", ".join(missing), REFRESH))
+    env.update(found)
+    return env
+
+
+def agentapi(env, *args):
+    if not os.path.exists(AGENTAPI):
+        die("Antigravity's agentapi is missing (%s). Is Antigravity installed and opened once?" % AGENTAPI)
+    p = subprocess.run([AGENTAPI] + list(args), env=env, capture_output=True, text=True, timeout=60)
+    out = (p.stdout or "") + (p.stderr or "")
+    for v in (env.get("ANTIGRAVITY_CSRF_TOKEN"),):
+        if v:
+            out = out.replace(v, "[token]")
+    if p.returncode != 0:
+        hint = ""
+        if re.search(r"csrf|unauthori|refused|connect", out, re.I):
+            hint = " The saved address/token look stale (Antigravity restarted?). " + REFRESH
+        die("agentapi %s failed: %s%s" % (args[0], out.strip()[:500], hint))
+    return out
+
+
+def transcript_path(cid):
+    return os.path.join(BRAIN, cid, ".system_generated", "logs", "transcript.jsonl")
+
+
+def read_steps(cid):
+    steps = []
+    try:
+        with open(transcript_path(cid)) as f:
+            for line in f:
+                try:
+                    steps.append(json.loads(line))
+                except ValueError:
+                    pass
+    except OSError:
+        pass
+    return steps
+
+
+def last_reply(steps, after=-1):
+    """The newest finished model text after step index `after`, or None."""
+    for s in reversed(steps):
+        if s.get("step_index", -1) <= after:
+            break
+        if s.get("type") == "PLANNER_RESPONSE" and s.get("status") == "DONE" and s.get("content") \
+                and not s.get("tool_calls"):
+            return s
+    return None
+
+
+def waiting_on_user(steps, after):
+    for s in reversed(steps):
+        if s.get("step_index", -1) <= after:
+            break
+        for c in s.get("tool_calls") or []:
+            if c.get("name") == "ask_question":
+                return c.get("args", {}).get("questions", "")
+    return None
+
+
+def wait_for_reply(cid, after, timeout):
+    deadline = time.time() + timeout
+    stalled_warned = False
+    while time.time() < deadline:
+        steps = read_steps(cid)
+        r = last_reply(steps, after)
+        if r:
+            time.sleep(2)  # let a following step land, if the agent carries on
+            steps2 = read_steps(cid)
+            if steps2 and steps2[-1].get("step_index") == r.get("step_index"):
+                return r["content"]
+        q = waiting_on_user(steps, after)
+        if q:
+            return "[Antigravity is asking a question; answer it in the app or with --to %s]\n%s" % (cid, q)
+        if steps and steps[-1].get("step_index", -1) > after and steps[-1].get("tool_calls") \
+                and not stalled_warned and time.time() - os.path.getmtime(transcript_path(cid)) > 30:
+            names = ", ".join(c.get("name", "?") for c in steps[-1]["tool_calls"])
+            sys.stderr.write("antigravity-ask: waiting on %s for 30s+; it may need Allow in Antigravity's "
+                             "conversation window on dwkns-m5\n" % names)
+            stalled_warned = True
+        time.sleep(3)
+    die("no reply within %ds. Conversation %s is still going; try --read %s later." % (timeout, cid, cid), 2)
+
+
+def main():
+    ap = argparse.ArgumentParser(description="Ask Antigravity's agent and print its reply.")
+    ap.add_argument("prompt", nargs="?")
+    ap.add_argument("--to", metavar="CONVERSATION_ID", help="send a follow-up to this conversation")
+    ap.add_argument("--read", metavar="CONVERSATION_ID", help="print the last reply in this conversation")
+    ap.add_argument("--model", help="flash_lite, flash, pro or a model id")
+    ap.add_argument("--title")
+    ap.add_argument("--timeout", type=int, default=600, help="seconds to wait for the reply (default 600)")
+    ap.add_argument("--no-wait", action="store_true", help="print the conversation id and return")
+    a = ap.parse_args()
+
+    if a.read:
+        r = last_reply(read_steps(a.read))
+        print(r["content"] if r else "(no reply yet)")
+        return
+    if not a.prompt:
+        ap.error("give a prompt")
+    env = load_env()
+    if a.to:
+        cid = a.to
+        steps = read_steps(cid)
+        after = steps[-1].get("step_index", -1) if steps else -1
+        args = ["send-message"] + (["--title=" + a.title] if a.title else []) + [cid, a.prompt]
+        agentapi(env, *args)
+    else:
+        args = ["new-conversation"] + (["--model=" + a.model] if a.model else []) \
+            + (["--title=" + a.title] if a.title else []) + [a.prompt]
+        out = agentapi(env, *args)
+        m = UUID.search(out)
+        if not m:
+            die("agentapi did not return a conversation id: %s" % out.strip()[:300])
+        cid, after = m.group(0), -1
+    sys.stderr.write("conversation %s\n" % cid)
+    if a.no_wait:
+        print(cid)
+        return
+    print(wait_for_reply(cid, after, a.timeout))
+
+
+if __name__ == "__main__":
+    main()

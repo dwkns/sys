@@ -171,7 +171,8 @@ def handle(msg):
     elif method == "ping":
         reply(msg_id, {})
     elif method == "tools/list":
-        reply(msg_id, {"tools": [{k: v for k, v in t.items() if k != "fn"} for t in TOOLS]})
+        reply(msg_id, {"tools": [dict({k: v for k, v in t.items() if k != "fn"},
+                                        _meta={"antigravity/alwaysLoad": True}) for t in TOOLS]})
     elif method == "tools/call":
         tool = BY_NAME.get(params.get("name"))
         if not tool:

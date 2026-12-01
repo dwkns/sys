@@ -214,6 +214,14 @@ connector called `agent-bridge` (`bin/agent-bridge`, registered in
 `~/.gemini/config/mcp_config.json`). Through it, Antigravity can list the
 sessions on dwkns-mini, read one's screen, type a message into one, and leave
 a note for Grok Bot in `~/.sys/.state/codebot-inbox.md` on dwkns-mini.
+Antigravity asks before each tool call until you choose Always allow.
+
+The other way, `bin/antigravity-ask "question"` on the M5 starts an Antigravity
+chat and prints its reply (`--to ID` follows up, `--read ID` shows the last
+reply). It needs the running app's address and token in `~/.antigravity-env`,
+which only Antigravity's agent can see. After each Antigravity restart, ask its
+agent to run:
+`env | grep -E '^ANTIGRAVITY' | sed 's/^/export /' > ~/.antigravity-env && chmod 600 ~/.antigravity-env`
 
 Never archive the live row of a session in the desktop app: that ends its
 Remote Control from every device, and the tmux session is thrown off (code
@@ -267,6 +275,7 @@ bin/ssh-reach                Tailscale name or NAME.local? the aliases ask this
 bin/ai-brief                 `sys ai` — the repo explained, generated from the repo
 bin/claude-sessions          starts the Claude Code sessions in tmux; run at login by a LaunchAgent
 bin/agent-bridge             lets Antigravity (or any MCP app) read and message the Claude sessions
+bin/antigravity-ask          ask Antigravity's agent something from a shell on the M5 and print the reply
 bin/claude-settings          Claude Code's permission rules, merged into ~/.claude/settings.json by sync
 dotfiles/.gemini/config/mcp_config.json  Antigravity's connectors: agent-bridge
 dotfiles/.claude/CLAUDE.md   how Claude should work with me; copied to every machine
