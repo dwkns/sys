@@ -47,6 +47,7 @@ it finishes it opens a fresh shell with the new config loaded.
 | `sys tailscale up` | Turn Tailscale on here, then on every machine this one may log into |
 | `sys net` | List the network shares; `sys net dwkns-nas` mounts one |
 | `sys hostname` | Set the computer name (asks, or `sys hostname my-mac`) |
+| `sys shortcuts` | List the aliases and small commands in `~/.aliases` |
 | `sys extras` | Install optional extras (Office, Xcode, duckdb) |
 | `sys remove` | Undo everything setup installed (asks first; `--dry-run` previews) |
 | `sys setup` | Re-run setup; safe to repeat |

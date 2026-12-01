@@ -29,7 +29,7 @@ usage() {
   while IFS='|' read -r cmd text; do
     [[ -z "$cmd$text" ]] && { echo; continue; }
     if [[ -z "$text" ]]; then printf '%s%s%s\n' "$g" "$cmd" "$x"
-    else printf '  %s%-18s%s%s%s%s\n' "$c" "$cmd" "$x" "$g" "$(hl "$text" "$g")" "$x"
+    else printf '  %s%-25s%s%s%s%s\n' "$c" "$cmd" "$x" "$g" "$(hl "$text" "$g")" "$x"
     fi
   done <<'USAGE'
 sys setup|Set up this machine from scratch
@@ -58,6 +58,7 @@ sys nas open|Open the NAS's web page in the browser
 sys tailscale up|Turn Tailscale on here, then on every machine this one may log into
 sys net|List the network shares; {{sys net NAME}} connects to one
 sys hostname|Set the computer name (asks, or pass one: {{sys hostname my-mac}})
+sys shortcuts|The aliases and small commands in ~/.aliases
 sys extras|Install the optional extras (Office, Xcode, duckdb)
 sys remove|Undo everything setup installed (asks first; --dry-run to preview)
 |
@@ -67,6 +68,33 @@ Options|
 --yes|Don't ask for confirmation (remove)
 USAGE
   printf '\n%sFull documentation: %ssys ssh man%s\n' "$GREY" "$WHITE" "$RESET"
+}
+
+# Every alias and small function in the aliases file, under its own headings.
+# Reads the file rather than asking the shell, so it works from bash too.
+shortcuts_list() {
+  local file="$HOME/.aliases"
+  [[ -f "$file" ]] || file="$ROOT_DIR/dotfiles/.aliases"
+  header "⌨️ " "Shortcuts"
+  awk -v w="$WHITE" -v g="$GREY" -v x="$RESET" '
+    /^# ── / { t = $0; gsub(/^# ── | ─+$/, "", t); printf "\n  %s%s%s\n", g, t, x; note = ""; next }
+    /^alias / {
+      line = substr($0, 7); eq = index(line, "="); name = substr(line, 1, eq - 1)
+      rest = substr(line, eq + 1); why = ""
+      q = substr(rest, 1, 1); rest = substr(rest, 2); end = index(rest, q)
+      tail = substr(rest, end + 1); rest = substr(rest, 1, end - 1)
+      if (match(tail, /#[ ]*/)) why = "  (" substr(tail, RSTART + RLENGTH) ")"
+      printf "    %s%-8s%s %s%s%s%s\n", w, name, x, g, rest, why, x; next
+    }
+    /^#/ { note = $0; sub(/^#[ ]*/, "", note); next }
+    /^[a-z_][a-z0-9_]*\(\)/ {
+      name = $1; sub(/\(\).*/, "", name)
+      printf "    %s%-8s%s %s%s%s\n", w, name, x, g, note, x; note = ""; next
+    }
+    { note = "" }
+  ' "$file"
+  printf '\n  %sEdit them in %sdotfiles/.aliases%s%s, then %ssys push%s%s.%s\n\n' \
+    "$GREY" "$WHITE" "$RESET" "$GREY" "$WHITE" "$RESET" "$GREY" "$RESET"
 }
 
 # Keep the original arguments: sync may have to re-exec after updating itself.
@@ -464,6 +492,10 @@ case "$cmd" in
     ;;
 
 
+
+  shortcuts)
+    shortcuts_list
+    ;;
 
   extras)
     is_macos || die "macOS only."

@@ -19,6 +19,7 @@ _sys() {
     'tailscale:Turn Tailscale on here and on every machine this one may log into'
     'net:List the network shares, or connect to one'
     'hostname:Set the computer name'
+    'shortcuts:List the aliases and small commands'
     'extras:Install the optional extras'
     'remove:Undo everything setup installed'
   )
