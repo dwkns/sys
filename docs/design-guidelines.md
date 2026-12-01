@@ -40,6 +40,9 @@ How to use this file:
   system first, then use it. No changes beyond what was asked.
 - **Show designs before building** anything large. "Give some designs before
   build." For a big change, offer a few options and refine them first.
+- **Suggest improvements with every feature.** When I describe a feature,
+  also suggest the few improvements most likely to make the experience
+  significantly better (not minor polish), before building, so I can pick.
 
 ## 2. Text
 
