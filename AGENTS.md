@@ -13,6 +13,8 @@ the repo lives").
 the dwkns house style: https://dwkns-house-style.netlify.app/house-style.md (people: https://dwkns-house-style.netlify.app; source:
 github.com/dwkns/house-style, on dwkns-mini at `~/Developer/house-style`). `docs/design-guidelines.md`
 here is retired to a pointer to it (1 December 2026).
+Style changes from the guide go into an app only when Darrell says so for that app, or when that app is already
+getting a feature release; never roll style out to all apps, and never release just for style (1 December 2026).
 
 ---
 
