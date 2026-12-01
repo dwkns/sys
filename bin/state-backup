@@ -124,7 +124,7 @@ find "$HOME/Developer" -maxdepth 4 -name .git -not -path '*/node_modules/*' 2>/d
   [[ -z "$why" && -n "$(git -C "$repo" stash list 2>/dev/null | head -1)" ]] && why="stash"
   changed=""
   while IFS= read -r wt; do
-    [[ -n "$(git -C "$wt" status --porcelain 2>/dev/null | head -1)" ]] && changed=1
+    [[ -d "$wt" && -n "$(git -C "$wt" status --porcelain 2>/dev/null | head -1)" ]] && changed=1
   done < <(git -C "$repo" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
   [[ -z "$why" && -n "$changed" ]] && why="changed files"
   [[ -n "$why" ]] || continue
@@ -138,6 +138,7 @@ find "$HOME/Developer" -maxdepth 4 -name .git -not -path '*/node_modules/*' 2>/d
   i=0
   while IFS= read -r wt; do
     i=$((i + 1)); list="$STAGE/git/$name.$i.files"
+    [[ -d "$wt" ]] || continue            # a worktree whose folder is gone
     ( cd "$wt" && git ls-files -m -o --exclude-standard -z 2>/dev/null ) | while IFS= read -r -d '' f; do
       [[ -f "$wt/$f" ]] || continue
       [[ $(stat -f%z "$wt/$f" 2>/dev/null || stat -c%s "$wt/$f") -le $MAX_FILE ]] && printf '%s\0' "$f"
