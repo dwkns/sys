@@ -115,7 +115,7 @@ tmux_guide() {
   while IFS='^' read -r cmd text; do
     [[ -z "$cmd$text" ]] && { echo; continue; }
     if [[ -z "$text" ]]; then printf '%s%s%s\n' "$g" "$cmd" "$x"
-    else printf '  %s%-22s%s%s%s%s\n' "$c" "$cmd" "$x" "$g" "$(hl "$text" "$g")" "$x"
+    else printf '  %s%-25s%s%s%s%s\n' "$c" "$cmd" "$x" "$g" "$(hl "$text" "$g")" "$x"
     fi
   done <<'GUIDE'
 sys tmux list^The sessions on this machine
