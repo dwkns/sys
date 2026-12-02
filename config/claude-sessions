@@ -1,7 +1,7 @@
 # Claude Code sessions that should always be running in tmux, for
 # `bin/claude-sessions` (run at login by a LaunchAgent, or by hand).
 #
-#   machine | tmux session | folder | conversation to resume
+#   machine | tmux session | folder | conversation to resume | model
 #
 # machine       only that machine starts the line; the others ignore it
 # tmux session  the name you go into it by: `sys tmux frame` on the machine,
@@ -9,6 +9,9 @@
 # folder        where claude runs
 # conversation  the title of the conversation to resume, as /rename set it.
 #               Leave it empty to resume whichever was used last in the folder.
+# model         optional. Passed as `claude --model`. Use a full name to pin
+#               a version (claude-fable-5-2), or an alias such as fable, opus
+#               or sonnet. Leave it empty to use Claude Code's default.
 #
 # A session that is already there is left alone, so running it twice is safe.
 
@@ -18,5 +21,5 @@ dwkns-mini | youpods      | ~/Developer/media-stack/youpods | YouPods - Main
 dwkns-mini | screenviewer | ~/Developer/ScreenViewer | ScreenViewer - Main
 dwkns-mini | sys          | ~/.sys                   | sys - Main
 dwkns-mini | millhouse    | ~/Developer/mill-house   | Mill House - Main
-dwkns-mini | media-stack  | ~/Developer/media-stack  | Media Stack - Main
+dwkns-mini | media-stack  | ~/Developer/media-stack  | Media Stack - Main | claude-fable-5-2
 dwkns-mini | house-style  | ~/Developer/house-style  | House Style - Main

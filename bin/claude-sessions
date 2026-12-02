@@ -2,6 +2,8 @@
 # Start the Claude Code sessions listed in config/claude-sessions, each in a
 # tmux session of its own, resuming the conversation named there with Remote
 # Control on, so it appears in the Claude apps on every other device.
+# An optional fifth column pins the model (`claude --model`), so a restart
+# keeps the same one.
 #
 #   claude-sessions            start whichever are not already running
 #   sys tmux claude            the same, on whichever machine the list names
@@ -53,7 +55,7 @@ trim() { printf '%s' "$1" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'; }
 # The lines for this machine, as "name|folder|title".
 mine="$(sed 's/#.*//' "$LIST" | awk -F'|' -v me="$me" '
   { for (i = 1; i <= NF; i++) gsub(/^[ \t]+|[ \t]+$/, "", $i) }
-  NF >= 3 && $1 == me { print $2 "|" $3 "|" $4 }')"
+  NF >= 3 && $1 == me { print $2 "|" $3 "|" $4 "|" $5 }')"
 [[ -n "$mine" ]] || exit 0          # another machine's list: say nothing
 
 has_cmd tmux || { error "tmux is not installed — {{brew install tmux}}"; exit 1; }
@@ -113,7 +115,7 @@ fresh_one() {
 
 if [[ "$FRESH" == "1" ]]; then
   rc=0 hit=0
-  while IFS='|' read -r name dir title; do
+  while IFS='|' read -r name dir title model; do
     [[ -n "$name" ]] || continue
     [[ -z "$ONLY" || "$ONLY" == "$name" ]] || continue
     hit=1
@@ -168,7 +170,7 @@ own=""
 if [[ "$RESTART" == "1" ]]; then
   inside="$( [[ -n "${TMUX:-}" ]] && tmux display-message -p '#{session_name}' 2>/dev/null )"
   hit=0
-  while IFS='|' read -r name dir title; do
+  while IFS='|' read -r name dir title model; do
     [[ -n "$name" ]] || continue
     [[ -z "$ONLY" || "$ONLY" == "$name" ]] || continue
     hit=1
@@ -183,7 +185,7 @@ if [[ "$RESTART" == "1" ]]; then
 fi
 
 started=0 waited=0 rc=0
-while IFS='|' read -r name dir title; do
+while IFS='|' read -r name dir title model; do
   [[ -n "$name" ]] || continue
   [[ "$RESTART" != "1" || -z "$ONLY" || "$ONLY" == "$name" ]] || continue
   [[ "$name" == "$own" ]] && continue
@@ -232,6 +234,10 @@ while IFS='|' read -r name dir title; do
     cmd="$cmd --remote-control $rc_name"
   else
     cmd="$cmd --remote-control"
+  fi
+  if [[ -n "${model:-}" ]]; then
+    printf -v model_q '%q' "$model"
+    cmd="$cmd --model $model_q"
   fi
 
   if [[ "${DRY_RUN:-0}" == "1" ]]; then
