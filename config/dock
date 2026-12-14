@@ -12,7 +12,10 @@
 /System/Applications/Calendar.app
 /Applications/Claude.app
 /System/Applications/Contacts.app
-/Applications/Cursor.app
+/Applications/Grok Bot.app
+/Applications/Unsloth.app
+/Applications/Grok Build.app
+/Applications/Antigravity.app
 /Applications/Visual Studio Code.app
 /Applications/Things3.app
 /Applications/Notion.app
@@ -20,6 +23,7 @@
 /Applications/Tailscale.app
 /Applications/Sketch.app
 /System/Applications/Preview.app
+/Applications/Media Manager.app
 /Applications/MailExporter.app
 
 # Folders
