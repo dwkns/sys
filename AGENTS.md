@@ -665,6 +665,11 @@ status` (`--status`) prints the machine login and each session's pane state
 and changes nothing. Do not use `claude setup-token` for these sessions:
 that token cannot run Remote Control. Do not scrape `~/.claude/.credentials.json`
 or the Keychain; `claude auth status` is the check.
+Do not redirect `claude auth login` from `/dev/tty`. Claude Code is Bun, and
+on macOS kqueue cannot watch that alias (`EINVAL: invalid argument, kqueue`).
+Leave stdin alone when it is already the terminal; otherwise attach the
+numbered device from `ps -o tty=` (`/dev/ttys001`). Found 1 January 2027,
+over SSH from the phone.
 
 **Remote Control identities** (learned 18 November 2026, by reading the
 desktop app's cached sidebar code and its saved state, not from documentation).

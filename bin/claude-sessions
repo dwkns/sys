@@ -149,9 +149,27 @@ say_claude_auth() {
   return 1
 }
 
+# The real terminal device for this process, such as /dev/ttys001. Never
+# /dev/tty: Claude Code is Bun, and on macOS kqueue cannot watch that alias
+# (EINVAL: invalid argument, kqueue). The numbered device works.
+controlling_tty() {
+  local t
+  t="$(ps -o tty= -p $$ 2>/dev/null | tr -d '[:space:]')"
+  case "$t" in
+    ""|"?"|"??"|tty|console) return 1 ;;
+  esac
+  [[ "$t" == /dev/* ]] || t="/dev/$t"
+  [[ -c "$t" ]] || return 1
+  printf '%s' "$t"
+}
+
 # Interactive login: Claude prints a URL, you sign in on any device, you paste
 # the code. Never run this without a terminal — it waits for that paste.
+# confirm reads /dev/tty and leaves this script's stdin alone. If stdin is
+# already the terminal, leave it: that is the SSH-from-the-phone case. If
+# stdin is not the terminal, attach the numbered device, not /dev/tty.
 do_claude_login() {
+  local ttydev=""
   have_tty || {
     error "Login needs a terminal — from the phone, SSH in and run {{sys tmux claude login}}"
     return 1
@@ -164,10 +182,22 @@ do_claude_login() {
   doing "Claude login"
   note "Open the URL on any device, sign in, then paste the code here"
   # Unset credentials that would outrank the login we are about to store.
-  if ! env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN \
-       claude auth login </dev/tty; then
-    error "Claude login did not finish"
-    return 1
+  if [[ -t 0 ]]; then
+    if ! env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN \
+         claude auth login; then
+      error "Claude login did not finish"
+      return 1
+    fi
+  else
+    ttydev="$(controlling_tty)" || {
+      error "Login needs a terminal — from the phone, SSH in and run {{sys tmux claude login}}"
+      return 1
+    }
+    if ! env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN \
+         claude auth login <"$ttydev"; then
+      error "Claude login did not finish"
+      return 1
+    fi
   fi
   read_claude_auth || true
   if claude_ready; then
