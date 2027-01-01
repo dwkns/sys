@@ -37,6 +37,7 @@ sys sync|Pull the latest config and apply it here (apps, dotfiles, Dock, SSH…)
 sys sync all|The same here, then on every machine this one may log into
 sys push|Save this machine's config into the repo and push
 sys doctor|Check that everything is where it should be
+sys version|The sys version here, and whether GitHub has a newer one
 sys ai|Everything an AI needs to know about this repo, generated
 |
 sys ssh|The machines sys manages, and whether each is reachable
@@ -68,6 +69,7 @@ Options|
 --dry-run|Show what would happen, change nothing
 --force|sync: reinstall and rebuild everything, even if nothing changed
 --yes|Don't ask for confirmation (remove)
+--version|The sys version here
 USAGE
   printf '\n%sFull documentation: %ssys ssh man%s\n' "$GREY" "$WHITE" "$RESET"
 }
@@ -102,6 +104,11 @@ shortcuts_list() {
 # Keep the original arguments: sync may have to re-exec after updating itself.
 SYS_ARGV=("$@")
 cmd="${1:-}"; [[ $# -gt 0 ]] && shift
+# Before the option parser, which rejects anything it does not know.
+if [[ "$cmd" == "--version" || "$cmd" == "-V" ]]; then
+  printf 'sys %s\n' "$(sys_version)"
+  exit 0
+fi
 
 ARG=""
 ARGS=()   # every positional argument, in order (ARG is the last one)
@@ -191,15 +198,23 @@ case "$cmd" in
 
   sync)
     want_push=0
+    fetch_ok=1
+    behind=0 ahead=0
     doing "Fetching latest config"
     before="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || echo none)"
+    export SYS_SYNC_START_HEAD="${SYS_SYNC_START_HEAD:-$before}"
+    export SYS_SYNC_START_VER="${SYS_SYNC_START_VER:-$(sys_version_at "$before")}"
+    # First sync after this version landed: the previous commit has no VERSION.
+    [[ -n "$SYS_SYNC_START_VER" ]] || SYS_SYNC_START_VER=""
 
     # Reconcile with the remote in whichever direction is needed. Only ever
     # pushes commits that already exist — capturing this machine's state into
     # new commits stays 'sys push'. The one thing sync commits by itself is
     # this machine's own SSH public keys (see lib/ssh.sh).
     if git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-      run git -C "$ROOT_DIR" fetch --quiet origin || true
+      if run git -C "$ROOT_DIR" fetch --quiet origin >/dev/null 2>&1; then fetch_ok=1
+      else fetch_ok=0
+      fi
       upstream="$(git -C "$ROOT_DIR" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null || echo '')"
       if [[ -n "$upstream" ]]; then
         read -r behind ahead <<<"$(git -C "$ROOT_DIR" rev-list --left-right --count "$upstream...HEAD" 2>/dev/null || echo '0 0')"
@@ -214,7 +229,6 @@ case "$cmd" in
           want_push=1
         elif [[ "$behind" -gt 0 ]]; then
           run git -C "$ROOT_DIR" pull --ff-only --autostash --quiet || die "Could not pull. Check $ROOT_DIR."
-          doing "Pulled $behind commit(s)"
         elif [[ "$ahead" -gt 0 ]]; then
           want_push=1
         fi
@@ -234,11 +248,16 @@ case "$cmd" in
     # Not a Mac (the Ubuntu box): the repo update above and SSH access are
     # all sync does. Dotfiles, Homebrew and macOS settings are Mac things.
     if ! is_macos; then
+      SYNC_APPLIED=0
       install_apt_packages || true
       install_shared_dotfiles
       install_bashrc_hook
       ssh_apply quiet
-      ok "Done"
+      # Recount after the pull: a successful pull leaves behind at 0.
+      if [[ -n "${upstream:-}" ]]; then
+        read -r behind ahead <<<"$(git -C "$ROOT_DIR" rev-list --left-right --count "$upstream...HEAD" 2>/dev/null || echo '0 0')"
+      fi
+      sync_report "$fetch_ok" "$behind" "$ahead"
       [[ "$ARG" == "all" ]] && ssh_sync_others
       exit 0
     fi
@@ -276,9 +295,11 @@ case "$cmd" in
     # LaunchAgent, rewritten when the script changes.
     run_once state-backup "$(fingerprint "$ROOT_DIR/bin/state-backup")" "$ROOT_DIR/bin/state-backup" --install
 
-    if [[ "$before" == "$after" && "${SYNC_CHANGED:-0}" == "0" && "$brew_changed" == "0" && "${FORCE:-0}" != "1" ]]; then
-      ok "Already up to date — nothing to apply"
+    SYNC_APPLIED=0
+    if [[ "$before" == "$after" && "${SYNC_CHANGED:-0}" == "0" && "$brew_changed" == "0" && "${FORCE:-0}" != "1" && "${SYS_RESTARTED:-0}" != "1" && "${SYS_SYNC_START_HEAD:-$before}" == "$after" ]]; then
+      : # nothing on this machine to apply; sync_report says whether the repo is clear
     else
+      SYNC_APPLIED=1
       if [[ "${FORCE:-0}" == "1" ]]; then
         doing "Forced — reinstalled ${SYNC_CHANGED} file(s)"
       elif [[ "${SYNC_CHANGED:-0}" != "0" ]]; then
@@ -301,6 +322,10 @@ case "$cmd" in
         ok "Done — run {{exec zsh}} (or {{rp}}) to reload your shell"
       fi
     fi
+    if [[ -n "${upstream:-}" ]]; then
+      read -r behind ahead <<<"$(git -C "$ROOT_DIR" rev-list --left-right --count "$upstream...HEAD" 2>/dev/null || echo '0 0')"
+    fi
+    sync_report "$fetch_ok" "$behind" "$ahead"
     # sys sync all: now the other machines, each over ssh.
     if [[ "$ARG" == "all" ]]; then
       ssh_sync_others || true
@@ -344,6 +369,16 @@ case "$cmd" in
     issues=0
 
     header "🩺" "System check"
+
+    printf '  %ssys %s%s\n' "$WHITE" "$(sys_version)" "$RESET"
+    if fetch_quietly; then
+      _up="$(git -C "$ROOT_DIR" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null || true)"
+      _there=""
+      [[ -n "$_up" ]] && _there="$(git -C "$ROOT_DIR" show "$_up:VERSION" 2>/dev/null | tr -d '[:space:]')"
+      if [[ -n "$_there" ]] && version_gt "$_there" "$(sys_version)"; then
+        note "Update available: $(sys_version) → $_there, run {{sys sync}}"
+      fi
+    fi
 
     tools="git brew mise uv gh jq mas duti"; missing=""
     for t in $tools; do has_cmd "$t" || missing="$missing $t"; done
@@ -504,6 +539,10 @@ case "$cmd" in
     install_extras
     ;;
 
+
+  version)
+    report_version
+    ;;
 
   ""|-h|--help) usage ;;
   *) error "Unknown command: $cmd"; echo; usage; exit 1 ;;

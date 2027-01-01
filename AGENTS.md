@@ -44,6 +44,9 @@ applies the repo to a machine, `sys push` saves a machine's state to the repo.
    read back what it wrote (section 7).
 3. Update `README.md`, `man/man1/sys.1`, the usage table in `bin/sys`, the
    completion file and this file, whichever describe the behaviour (section 9).
+   Bump `VERSION`: patch by default, minor for a new command or feature, major
+   for a breaking change. A change that lands on master without a bump is
+   unfinished.
 4. Commit your own finished changes (named files) and push them without asking: the house shipping rule
    (1 December 2026). Ask first before anything that can't be undone. Don't use `sys push` for this: it
    commits everything on the machine. The user also saves state themselves with
@@ -155,6 +158,7 @@ state is carried by the status next to it, not by dimming the command.
 | Path | Role |
 |---|---|
 | `install.sh` | One-line installer for a new Mac. Waits for Xcode CLT, clones the repo, `exec bin/sys setup --yes` |
+| `VERSION` | sys version, `MAJOR.MINOR.PATCH`. Bump it on every change that lands on master: patch by default, minor for a new command or feature, major for a breaking change |
 | `bin/sys` | The only command. Dispatcher plus the body of every command |
 | `bin/ssh-access` | One-line installer for a machine that is not a Mac (the Ubuntu box) |
 | `bin/state-backup` | Nightly encrypted (age) copy of Claude/Cursor state, unpushed git work and the Ubuntu box's Listen Later state, to iCloud Drive `sys-backups/`. LaunchAgent installed by `sys sync` (`run_once state-backup`). Private key only in 1Password, Mini-only, "sys - State backup key"; public key `config/backup/age-recipient.txt`. See `docs/DISASTER-RECOVERY.md` |
@@ -218,9 +222,13 @@ Two gitignored directories hold local state:
 4. `brew_changed` = Brewfile fingerprint ≠ `.state/brewfile` (or `--force`).
 5. `sync_install` (dotfiles), `apply_input_settings` (every sync), `ssh_apply
    quiet`, `install_paywall_down quiet`, `run_once dock`, `run_once desktop`.
-6. Nothing changed → "Already up to date — nothing to apply" and stop.
-   Otherwise show Brewfile changes, `install_packages` if needed,
-   `apply_macos_defaults`, `request_reload`.
+6. Show Brewfile changes, `install_packages` if needed,
+   `apply_macos_defaults`, `request_reload` when something was applied.
+   Then `sync_report`: the version, the commits pulled, and any local or
+   remote commits still waiting. Say `sys X is up to date` only when the
+   fetch worked, nothing was pulled, and the repo is clean and not ahead.
+   A restart after a pull must not hide the pull: `restart_if_updated`
+   keeps the commit and version from before the pull in `SYS_SYNC_START_*`.
 7. `sys sync all` then runs `sys sync` over ssh on every machine this one may
    log into (`ssh_sync_others`).
 
@@ -893,7 +901,7 @@ Remote Control on, all looking the same.
 - A row the user dragged into a hand-made sidebar group shows its icon on the
   row, not on the folder header.
 - `sys tmux claude` printing "already running — left alone" for everything.
-- `sys sync` printing "Already up to date — nothing to apply".
+- `sys sync` printing "sys 1.1.0 is up to date" when the repo did not move.
 - `tmux list` showing `claude` panes with no client attached: the user reaches
   them through the Claude apps, not the terminal.
 

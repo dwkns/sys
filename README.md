@@ -29,6 +29,7 @@ it finishes it opens a fresh shell with the new config loaded.
 | `sys sync all` | The same here, then on every machine this one may log into, one after another |
 | `sys push` | Save this machine's config into the repo and push |
 | `sys doctor` | Check everything is installed and signed in |
+| `sys version` | The sys version here, and whether GitHub has a newer one |
 | `sys ai` | A generated brief of the whole repo, for an AI picking it up cold |
 | `sys ssh` | The machines sys manages, and whether each is reachable right now |
 | `sys ssh all` | The same, plus anything hand-written in `~/.ssh/config` |
@@ -275,6 +276,7 @@ Brewfile.optional            optional extras (`sys extras`)
 bin/set-dock                 writes the Dock in one atomic operation (run by sync)
 macos.sh                     macOS defaults
 install.sh                   new-machine entry point
+VERSION                      sys version, major.minor.patch; bump it on every change
 bin/sys                      the only command
 man/man1/sys.1               man page (`man sys`)
 AGENTS.md                    how it all works, and how to change it (for AI assistants)

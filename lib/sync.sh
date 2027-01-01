@@ -117,16 +117,136 @@ github_device_login() {
   ok "Signed in to GitHub"
 }
 
+# The version in a file, or the one at a git commit. Empty if that commit
+# has no VERSION yet (every sys before 1.1.0).
+sys_version() {
+  local v=""
+  [[ -r "$ROOT_DIR/VERSION" ]] && v="$(tr -d '[:space:]' < "$ROOT_DIR/VERSION")"
+  printf '%s' "${v:-unknown}"
+}
+
+sys_version_at() {
+  local commit="$1" v=""
+  [[ -n "$commit" && "$commit" != "none" ]] || { printf ''; return 0; }
+  v="$(git -C "$ROOT_DIR" show "$commit:VERSION" 2>/dev/null | tr -d '[:space:]')"
+  printf '%s' "$v"
+}
+
+# 0 if $1 is a higher MAJOR.MINOR.PATCH than $2. python3 is on every Mac
+# that has run setup; without it, a plain string compare is the fallback.
+version_gt() {
+  local a="$1" b="$2"
+  [[ -n "$a" && -n "$b" && "$a" != "$b" ]] || return 1
+  if has_cmd python3; then
+    python3 -c 'import sys
+def p(v):
+    parts = []
+    for x in v.split("."):
+        try: parts.append(int(x))
+        except ValueError: parts.append(0)
+    while len(parts) < 3: parts.append(0)
+    return tuple(parts[:3])
+sys.exit(0 if p(sys.argv[1]) > p(sys.argv[2]) else 1)' "$a" "$b"
+    return
+  fi
+  [[ "$a" > "$b" ]]
+}
+
+# Fetch without changing the checkout. Quiet, bounded, and never fatal:
+# sys version and sys doctor must not hang or shout when GitHub is away.
+fetch_quietly() {
+  git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1 || return 1
+  timed 8 env GIT_TERMINAL_PROMPT=0 git -C "$ROOT_DIR" fetch --quiet origin >/dev/null 2>&1
+}
+
+# Print the local version, and if a newer one is on the remote, say so.
+# Offline: print the local version only.
+report_version() {
+  local here there upstream
+  here="$(sys_version)"
+  printf 'sys %s\n' "$here"
+  fetch_quietly || return 0
+  upstream="$(git -C "$ROOT_DIR" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null || true)"
+  [[ -n "$upstream" ]] || return 0
+  there="$(git -C "$ROOT_DIR" show "$upstream:VERSION" 2>/dev/null | tr -d '[:space:]')"
+  [[ -n "$there" ]] || return 0
+  if version_gt "$there" "$here"; then
+    note "Update available: $here → $there, run {{sys sync}}"
+  fi
+  return 0
+}
+
 # If a pull changed sys itself, this running copy is stale — bash parsed it
 # before the new version arrived. Start again with the new one. SYS_RESTARTED
 # stops it looping if something goes wrong. Used by setup and sync.
+# The restarted copy must remember the version and commit from before the
+# pull: otherwise its own fetch finds nothing new and it says it is up to date.
 restart_if_updated() {
   local before="$1" after="$2"
   [[ "$before" != "$after" && "${SYS_RESTARTED:-0}" != "1" ]] || return 0
   git -C "$ROOT_DIR" diff --quiet "$before" "$after" -- bin lib 2>/dev/null && return 0
   doing "sys was updated — restarting with the new version"
   export SYS_RESTARTED=1
+  export SYS_SYNC_START_HEAD="${SYS_SYNC_START_HEAD:-$before}"
+  export SYS_SYNC_START_VER="${SYS_SYNC_START_VER:-$(sys_version_at "$before")}"
   exec "$ROOT_DIR/bin/sys" ${SYS_ARGV[@]+"${SYS_ARGV[@]}"}
+}
+
+# What this sync did, in plain lines. Never "up to date" if the repo moved,
+# if local commits or edits are waiting, or if the remote could not be read.
+#   $1 fetch_ok (1/0)  $2 behind  $3 ahead
+sync_report() {
+  local fetch_ok="$1" behind="${2:-0}" ahead="${3:-0}"
+  local now_ver start_ver start_head now_head dirty=0 applied_stamp
+  now_ver="$(sys_version)"
+  now_head="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || echo none)"
+  start_head="${SYS_SYNC_START_HEAD:-}"
+  start_ver="${SYS_SYNC_START_VER:-}"
+  applied_stamp="$ROOT_DIR/.state/sync-applied"
+  if [[ -z "$start_head" && -r "$applied_stamp" ]]; then
+    start_head="$(tr -d '[:space:]' < "$applied_stamp")"
+    start_ver="$(sys_version_at "$start_head")"
+  fi
+
+  if [[ -n "$start_head" && "$start_head" != "none" && "$start_head" != "$now_head" ]]; then
+    if [[ -n "$start_ver" && "$start_ver" != "$now_ver" ]]; then
+      ok "Updated sys $start_ver → $now_ver"
+    elif [[ -n "$start_ver" ]]; then
+      ok "Updated sys $now_ver"
+    else
+      ok "Updated sys to $now_ver"
+    fi
+    git -C "$ROOT_DIR" log --format='  %s' "$start_head..$now_head" 2>/dev/null || true
+  elif [[ "${SYS_RESTARTED:-0}" == "1" && -z "${SYS_SYNC_REPORTED:-}" ]]; then
+    # Restarted by an older sys, which did not record the version it left.
+    ok "Updated sys to $now_ver"
+  fi
+
+  [[ "$fetch_ok" == "1" ]] || warn "Could not reach GitHub — still on sys $now_ver"
+  [[ "$behind" -gt 0 ]] && warn "GitHub has $behind commit(s) this machine does not — pull did not finish"
+  [[ "$ahead" -gt 0 ]] && note "$ahead local commit(s) not pushed"
+  if [[ -n "$(git -C "$ROOT_DIR" status --porcelain 2>/dev/null)" ]]; then
+    dirty=1
+    note "Uncommitted changes in the repo"
+  fi
+
+  if [[ "$fetch_ok" == "1" && "$behind" -eq 0 && "$ahead" -eq 0 && "$dirty" == "0" ]]; then
+    if [[ -n "$start_head" && "$start_head" != "$now_head" ]]; then
+      : # already said what was pulled
+    elif [[ "${SYS_RESTARTED:-0}" == "1" ]]; then
+      : # already said sys was updated
+    elif [[ "${SYNC_CHANGED:-0}" != "0" || "${SYNC_APPLIED:-0}" != "0" ]]; then
+      ok "sys $now_ver — applied changes"
+    else
+      ok "sys $now_ver is up to date"
+    fi
+  fi
+
+  if [[ "${DRY_RUN:-0}" != "1" && "$behind" -eq 0 && "$now_head" != "none" ]]; then
+    mkdir -p "$ROOT_DIR/.state"
+    printf '%s\n' "$now_head" > "$applied_stamp"
+  fi
+  return 0
 }
 
 # The repo was ~/.system-config, cloned from dwkns/system-install; both are now
@@ -178,6 +298,8 @@ update_self() {
   run git -C "$ROOT_DIR" pull --ff-only --autostash --quiet 2>/dev/null \
     || note "Could not update; continuing with the copy on disk"
   after="$(git -C "$ROOT_DIR" rev-parse HEAD 2>/dev/null || echo none)"
+  export SYS_SYNC_START_HEAD="${SYS_SYNC_START_HEAD:-$before}"
+  export SYS_SYNC_START_VER="${SYS_SYNC_START_VER:-$(sys_version_at "$before")}"
   restart_if_updated "$before" "$after"
 }
 
