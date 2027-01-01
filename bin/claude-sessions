@@ -12,6 +12,9 @@
 #                              identity (all of them, or the one called NAME)
 #   claude-sessions --restart [NAME] end the listed sessions (all, or NAME) and
 #                              start them again, resuming each conversation
+#   claude-sessions --login    run Claude Code's login on this machine
+#   claude-sessions --status [NAME]  say whether Claude is logged in, and
+#                              whether each session has Remote Control
 #
 # A tmux session that already exists is left alone, whatever is in it, so this
 # is safe to run at any time. Run at login by the LaunchAgent in
@@ -22,6 +25,13 @@
 # command typed into it, not claude run directly: the shell is what loads mise
 # (where claude lives) and the login token, and it means quitting claude leaves
 # a prompt in the right folder rather than closing the session.
+#
+# Start, restart and fresh first ask `claude auth status` whether this machine
+# has a claude.ai login. Remote Control needs that login: an API key or a
+# long-lived setup-token is not enough. If the login is missing, a restart
+# does not end the sessions. With a terminal it offers to log in there and
+# then; with none (the login LaunchAgent) it logs that login is needed and
+# never waits for input.
 set -uo pipefail
 
 _self="${BASH_SOURCE[0]}"
@@ -29,12 +39,14 @@ _self="${BASH_SOURCE[0]}"
 export ROOT_DIR="${ROOT_DIR:-$(cd "$(dirname "$_self")/.." && pwd -P)}"
 source "$ROOT_DIR/lib/common.sh"
 
-FRESH=0 RESTART=0 ONLY=""
+FRESH=0 RESTART=0 LOGIN=0 STATUS=0 ONLY=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run|--dryrun) DRY_RUN=1 ;;
     --fresh) FRESH=1 ;;
     --restart) RESTART=1 ;;
+    --login) LOGIN=1 ;;
+    --status) STATUS=1 ;;
     -*) echo "claude-sessions: unknown option $1" >&2; exit 2 ;;
     *)  ONLY="$1" ;;
   esac
@@ -57,6 +69,280 @@ mine="$(sed 's/#.*//' "$LIST" | awk -F'|' -v me="$me" '
   { for (i = 1; i <= NF; i++) gsub(/^[ \t]+|[ \t]+$/, "", $i) }
   NF >= 3 && $1 == me { print $2 "|" $3 "|" $4 "|" $5 }')"
 [[ -n "$mine" ]] || exit 0          # another machine's list: say nothing
+
+# A terminal we can ask questions on. The LaunchAgent has none: its output
+# goes to a log, and a prompt there would hang the login.
+have_tty() { { true </dev/tty; } 2>/dev/null; }
+
+# mise puts claude on PATH in an interactive shell. This script is bash, often
+# without that, so look where mise and the native installer put it, then ask
+# a login zsh if the binary is still missing. A claude already on PATH wins,
+# so a test can put a mock in front.
+ensure_claude() {
+  local found
+  has_cmd claude && return 0
+  PATH="$HOME/.local/bin:$HOME/.local/share/mise/shims:$PATH"
+  has_cmd claude && return 0
+  if has_cmd zsh; then
+    found="$(zsh -lic 'command -v claude' 2>/dev/null | tail -n 1)"
+    if [[ -n "$found" && -x "$found" ]]; then
+      PATH="$(dirname "$found"):$PATH"
+    fi
+  fi
+  has_cmd claude && return 0
+  error "claude is not installed — the sessions cannot start"
+  return 1
+}
+
+# Remote Control needs the stored claude.ai login. `claude auth status` reports
+# whichever credential is in front, and an API key or CLAUDE_CODE_OAUTH_TOKEN
+# outranks that login, so those are unset for the check only. The JSON is
+# parsed, never printed: a later version might add account details.
+# Sets CLAUDE_LOGGED_IN (yes/no/unknown) and CLAUDE_AUTH_METHOD.
+CLAUDE_LOGGED_IN=unknown CLAUDE_AUTH_METHOD=""
+read_claude_auth() {
+  local json parsed
+  CLAUDE_LOGGED_IN=unknown CLAUDE_AUTH_METHOD=""
+  ensure_claude || return 1
+  json="$(env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN \
+    claude auth status 2>/dev/null)" || true
+  parsed="$(printf '%s' "$json" | python3 -c '
+import json, sys
+raw = sys.stdin.read()
+try:
+    d = json.loads(raw)
+except Exception:
+    sys.exit(2)
+logged = d.get("loggedIn") is True
+method = d.get("authMethod") or "none"
+print(("yes" if logged else "no") + " " + method)
+' 2>/dev/null)" || {
+    CLAUDE_LOGGED_IN=unknown
+    return 1
+  }
+  CLAUDE_LOGGED_IN="${parsed%% *}"
+  CLAUDE_AUTH_METHOD="${parsed#* }"
+  return 0
+}
+
+# yes only for a claude.ai login. Anything else cannot run Remote Control.
+claude_ready() {
+  [[ "$CLAUDE_LOGGED_IN" == "yes" && "$CLAUDE_AUTH_METHOD" == "claude.ai" ]]
+}
+
+say_claude_auth() {
+  if claude_ready; then
+    ok "Claude is logged in"
+    return 0
+  fi
+  if [[ "$CLAUDE_LOGGED_IN" == "unknown" ]]; then
+    warn "Could not read Claude login status"
+    return 1
+  fi
+  if [[ "$CLAUDE_LOGGED_IN" == "yes" ]]; then
+    error "Claude is signed in with ${CLAUDE_AUTH_METHOD}, which cannot use Remote Control"
+    note "Remote Control needs a claude.ai login: {{sys tmux claude login}}"
+    return 1
+  fi
+  error "Claude is not logged in"
+  note "The sessions will show they are not logged in, and will not answer in the Claude apps"
+  return 1
+}
+
+# Interactive login: Claude prints a URL, you sign in on any device, you paste
+# the code. Never run this without a terminal — it waits for that paste.
+do_claude_login() {
+  have_tty || {
+    error "Login needs a terminal — from the phone, SSH in and run {{sys tmux claude login}}"
+    return 1
+  }
+  ensure_claude || return 1
+  if [[ "${DRY_RUN:-0}" == "1" ]]; then
+    note "dry run: would run {{claude auth login}}"
+    return 0
+  fi
+  doing "Claude login"
+  note "Open the URL on any device, sign in, then paste the code here"
+  # Unset credentials that would outrank the login we are about to store.
+  if ! env -u ANTHROPIC_API_KEY -u ANTHROPIC_AUTH_TOKEN -u CLAUDE_CODE_OAUTH_TOKEN \
+       claude auth login </dev/tty; then
+    error "Claude login did not finish"
+    return 1
+  fi
+  read_claude_auth || true
+  if claude_ready; then
+    ok "Claude login worked"
+    return 0
+  fi
+  error "Claude still reports that it is not logged in"
+  return 1
+}
+
+# Before start, restart or fresh: refuse to go on quietly when logged out.
+# Restart and fresh must not tear sessions down until login works. Start at
+# login (no terminal) warns and continues, so a reboot still brings the tmux
+# sessions back; the log says why they cannot answer.
+#   $1  restart | start | fresh
+require_claude_login() {
+  local purpose="$1"
+  read_claude_auth || true
+  if claude_ready; then
+    ok "Claude is logged in"
+    return 0
+  fi
+  say_claude_auth || true
+  if [[ "${DRY_RUN:-0}" == "1" ]]; then
+    note "dry run: would ask to log in before continuing"
+    return 0
+  fi
+  if have_tty; then
+    if confirm "Log in to Claude now?"; then
+      do_claude_login || true
+      read_claude_auth || true
+      claude_ready && return 0
+    fi
+  else
+    note "No terminal here, so login cannot run — {{sys tmux claude login}}"
+  fi
+  if [[ "$purpose" == "restart" ]]; then
+    error "Not restarting: Claude is not logged in"
+    note "Then {{sys tmux claude login}}, then {{sys tmux claude restart}}"
+    return 1
+  fi
+  if [[ "$purpose" == "fresh" ]]; then
+    error "Not changing Remote Control: Claude is not logged in"
+    note "Then {{sys tmux claude login}}, then {{sys tmux claude fresh}}"
+    return 1
+  fi
+  warn "Starting anyway — log in, then {{sys tmux claude restart}}"
+  return 0
+}
+
+# What a session's pane shows about login and Remote Control.
+# Prints one of: missing, not-claude, logged-out, rc-down, ok, starting.
+# The connected pane usually shows the prompt, not the words "remote-control
+# is active" (those appear in the /remote-control menu). Failure is the
+# strings from 1 January 2027: "Not logged in" and "Remote Control disconnected".
+session_pane_state() {
+  local name="$1" t="=$1:" cmd screen
+  tmux has-session -t "=$name" 2>/dev/null || { printf 'missing'; return 0; }
+  cmd="$(tmux display-message -p -t "$t" '#{pane_current_command}' 2>/dev/null)"
+  cmd="${cmd%.exe}"
+  [[ "$cmd" == claude* ]] || { printf 'not-claude'; return 0; }
+  screen="$(tmux capture-pane -p -t "$t" 2>/dev/null)"
+  if printf '%s' "$screen" | grep -qiE 'Not logged in|run /login'; then
+    printf 'logged-out'; return 0
+  fi
+  if printf '%s' "$screen" | grep -qE 'Remote Control disconnected|OAuth token unavailable'; then
+    printf 'rc-down'; return 0
+  fi
+  if printf '%s' "$screen" | grep -q 'remote-control is active'; then
+    printf 'ok'; return 0
+  fi
+  # Idle prompt, and none of the failure lines: treat as connected.
+  if printf '%s' "$screen" | grep -q '^❯'; then
+    printf 'ok'; return 0
+  fi
+  printf 'starting'
+}
+
+say_session_state() {
+  local name="$1" state="$2"
+  case "$state" in
+    ok)         ok "$name: logged in, Remote Control on" ;;
+    logged-out) error "$name: not logged in" ;;
+    rc-down)    error "$name: Remote Control disconnected" ;;
+    missing)    warn "$name: not running" ;;
+    not-claude) warn "$name: claude is not what is running there" ;;
+    *)          warn "$name: started, but Remote Control is not confirmed yet — look with {{sys tmux $name}}" ;;
+  esac
+}
+
+# After a start or restart, wait for claude to draw, then say which sessions
+# came back logged in. $1 is a space-separated list of names, or empty for all.
+verify_sessions() {
+  local want="${1:-}" i name state pending=1 failed=0
+  [[ "${DRY_RUN:-0}" == "1" ]] && return 0
+  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    pending=0
+    while IFS='|' read -r name dir title model; do
+      [[ -n "$name" ]] || continue
+      [[ -z "$want" || " $want " == *" $name "* ]] || continue
+      state="$(session_pane_state "$name")"
+      [[ "$state" == "starting" ]] && pending=1
+    done <<<"$mine"
+    [[ "$pending" == "0" ]] && break
+    sleep 2
+  done
+  failed=0
+  while IFS='|' read -r name dir title model; do
+    [[ -n "$name" ]] || continue
+    [[ -z "$want" || " $want " == *" $name "* ]] || continue
+    tmux has-session -t "=$name" 2>/dev/null || continue
+    state="$(session_pane_state "$name")"
+    say_session_state "$name" "$state"
+    [[ "$state" == "ok" ]] || failed=1
+  done <<<"$mine"
+  return $failed
+}
+
+any_session_running() {
+  local name
+  while IFS='|' read -r name dir title model; do
+    [[ -n "$name" ]] || continue
+    tmux has-session -t "=$name" 2>/dev/null && return 0
+  done <<<"$mine"
+  return 1
+}
+
+# --status: machine login, then each listed session. Read-only.
+if [[ "$STATUS" == "1" ]]; then
+  rc=0 hit=0
+  read_claude_auth || true
+  say_claude_auth || rc=1
+  if has_cmd tmux; then
+    while IFS='|' read -r name dir title model; do
+      [[ -n "$name" ]] || continue
+      [[ -z "$ONLY" || "$ONLY" == "$name" ]] || continue
+      hit=1
+      state="$(session_pane_state "$name")"
+      say_session_state "$name" "$state"
+      [[ "$state" == "ok" ]] || rc=1
+    done <<<"$mine"
+    [[ -z "$ONLY" || "$hit" == "1" ]] || { error "No session called $ONLY in config/claude-sessions"; exit 1; }
+  else
+    warn "tmux is not installed — cannot read the sessions"
+    rc=1
+  fi
+  exit $rc
+fi
+
+# --login: Claude Code's own login, then say whether a restart is needed.
+if [[ "$LOGIN" == "1" ]]; then
+  [[ -z "$ONLY" ]] || { error "sys tmux claude login takes no session name"; exit 2; }
+  read_claude_auth || true
+  if claude_ready; then
+    ok "Claude is already logged in"
+    if has_cmd tmux && any_session_running; then
+      note "If a session still says it is not logged in, {{sys tmux claude restart}}"
+    fi
+    exit 0
+  fi
+  say_claude_auth || true
+  if [[ "${DRY_RUN:-0}" == "1" ]]; then
+    note "dry run: would run {{claude auth login}}"
+    exit 0
+  fi
+  do_claude_login || exit 1
+  if has_cmd tmux && any_session_running; then
+    note "The running sessions still have the old login until they restart"
+    if have_tty && confirm "Restart the Claude sessions now?"; then
+      exec "$ROOT_DIR/bin/claude-sessions" --restart
+    fi
+    note "When you are ready: {{sys tmux claude restart}}"
+  fi
+  exit 0
+fi
 
 has_cmd tmux || { error "tmux is not installed — {{brew install tmux}}"; exit 1; }
 
@@ -114,6 +400,7 @@ fresh_one() {
 }
 
 if [[ "$FRESH" == "1" ]]; then
+  require_claude_login fresh || exit 1
   rc=0 hit=0
   while IFS='|' read -r name dir title model; do
     [[ -n "$name" ]] || continue
@@ -157,6 +444,14 @@ wait_for_network() {
   warn "No network after a minute — starting anyway"
 }
 
+# Check login before anything is ended. A restart that starts logged-out
+# sessions looks like success and then the Claude apps go quiet.
+if [[ "$RESTART" == "1" ]]; then
+  require_claude_login restart || exit 1
+else
+  require_claude_login start || exit 1
+fi
+
 # --restart: end the listed sessions first, then let the loop below start
 # them again as it would after a login. Only sessions in the list are touched;
 # any other tmux session is left alone. Ending one stops claude mid-task if it
@@ -167,6 +462,7 @@ wait_for_network() {
 # copy of this script that outlives the session (nohup, because tmux hangs up
 # everything in a session it ends).
 own=""
+started_names=""
 if [[ "$RESTART" == "1" ]]; then
   inside="$( [[ -n "${TMUX:-}" ]] && tmux display-message -p '#{session_name}' 2>/dev/null )"
   hit=0
@@ -249,12 +545,17 @@ while IFS='|' read -r name dir title model; do
   doing "$name: resuming $what"
   if tmux new-session -d -s "$name" -c "$dir" && tmux send-keys -t "=$name:" "$cmd" Enter; then
     started=$((started + 1))
+    started_names="$started_names $name"
   else
     error "$name: tmux would not start the session"; rc=1
   fi
 done <<<"$mine"
 
 [[ "$started" -gt 0 ]] && ok "Started $started — {{sys tmux NAME}} goes into one, {{sys tmux list}} lists them"
+
+if [[ "$started" -gt 0 ]]; then
+  verify_sessions "$started_names" || rc=1
+fi
 
 if [[ -n "$own" ]]; then
   note "$own: the session this is typed in — restarting it in a few seconds; this window will close"

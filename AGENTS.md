@@ -172,9 +172,9 @@ state is carried by the status next to it, not by dimming the command.
 | `lib/net.sh` | `sys net` — network shares from `config/net`, mounted through Finder |
 | `lib/nas.sh` | `sys nas` — the NAS's reachability, disk, shares and Tailscale, from `config/nas` |
 | `lib/tailscale.sh` | `sys tailscale up` — Tailscale on here, then on every machine this one may log into |
-| `lib/tmux.sh` | `sys tmux` — a guide, `list`, `NAME` to go into a session, and `claude [restart|fresh [NAME]]`, which runs `bin/claude-sessions` here or over ssh |
+| `lib/tmux.sh` | `sys tmux` — a guide, `list`, `NAME` to go into a session, and `claude [restart|fresh|status [NAME]|login]`, which runs `bin/claude-sessions` here or over ssh |
 | `bin/ai-brief` | `sys ai` — this file's companion, generated: commands, config, machines, state |
-| `bin/claude-sessions` | Starts the Claude Code sessions in `config/claude-sessions` in tmux. Run at login by a LaunchAgent. `--restart [NAME]` ends and restarts them; `--fresh [NAME]` gives running ones a new Remote Control identity. An optional fifth column pins `--model` |
+| `bin/claude-sessions` | Starts the Claude Code sessions in `config/claude-sessions` in tmux. Run at login by a LaunchAgent. `--restart [NAME]` ends and restarts them; `--fresh [NAME]` gives running ones a new Remote Control identity; `--login` runs `claude auth login`; `--status [NAME]` reports login and Remote Control. Start, restart and fresh check `claude auth status` first. An optional fifth column pins `--model` |
 | `bin/agent-bridge` | MCP server (stdio, Python standard library) for other AI apps: `list_sessions`, `read_session`, `send_to_session` (tmux paste + Enter) on dwkns-mini's Claude sessions, over ssh unless run on the mini, and `note_for_codebot`, which appends to `~/.sys/.state/codebot-inbox.md` on the mini (gitignored; Grok Bot reads it). Registered for Antigravity by `dotfiles/.gemini/config/mcp_config.json`, an ordinary dotfile, so a server added in Antigravity's own UI must be added there too or the next sync puts it in `.drift/`. `agent-bridge --test` lists the sessions and reads `house-style`. Added 1 December 2026 |
 | `bin/antigravity-ask` | The reverse of agent-bridge, M5 only: runs Antigravity's `~/.gemini/antigravity/bin/agentapi` (`new-conversation`, `send-message`) and prints the reply, read from `~/.gemini/antigravity/brain/ID/.system_generated/logs/transcript.jsonl` (last `PLANNER_RESPONSE` with content and no tool calls; `get-conversation-metadata` has no reply text). agentapi needs `ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN`, which Antigravity gives only to its agent's commands (not its built-in terminal, not documented). The user has the agent dump them to `~/.antigravity-env` (0600); the script reads just those two lines, since the file's `ANTIGRAVITY_SOURCE_METADATA` is unquoted JSON and breaks `source`, and never prints the token. The token changes when Antigravity restarts: stale means redo the dump. Never scrape it from the running app's process. Conversations started this way show `launchedMcpServers: []` in metadata but can still use agent-bridge through `call_mcp_tool`, which waits for Allow in the app. Added 1 December 2026 |
 | `dotfiles/Library/LaunchAgents/com.dwkns.claude-sessions.plist` | Runs `bin/claude-sessions` at login |
@@ -620,7 +620,9 @@ each transcript under `~/.claude/projects/<folder, non-alphanumerics as ->/`
 shell in the folder and *types* the command with `send-keys` rather than
 running claude as the pane's command: the shell is what puts mise's `claude` on
 PATH and reads the token from the Keychain, and a pane whose command exits
-closes. `sys tmux claude` (`tmux_claude` in `lib/tmux.sh`) runs it on every
+closes. Before starting, the script runs `claude auth status` with API-key
+and `CLAUDE_CODE_OAUTH_TOKEN` unset, and treats only `authMethod` `claude.ai`
+as enough for Remote Control. `sys tmux claude` (`tmux_claude` in `lib/tmux.sh`) runs it on every
 machine the list names: directly when that is this one, otherwise over ssh
 with the same reachability and `timed` login checks as `sys sync all`. The ssh
 command has no login shell, so the script sets its own PATH and, because a
@@ -639,7 +641,11 @@ ASCII. Test it through launchd, not from an assistant's shell: a tmux server
 started there inherits that shell's environment for every later session.
 
 **Restarting the Claude sessions.** `sys tmux claude restart [NAME]`
-(`--restart` in `bin/claude-sessions`) kills the listed tmux sessions and lets
+(`--restart` in `bin/claude-sessions`) first checks Claude's login. If Claude
+is logged out, it does not kill the sessions: with a terminal it offers
+`claude auth login`, and with none it says so and stops. After a restart it
+reads each pane and reports which sessions came back with Remote Control on.
+It kills the listed tmux sessions and lets
 the ordinary start loop bring them back; it never touches a session that is
 not in the list, and never `kill-server`. The session the command is typed in
 cannot be killed by the script it is running, so that one is skipped and then
@@ -649,6 +655,16 @@ session it ends. Tested 29 November 2026 on throwaway sessions through a
 scratch `ROOT_DIR` (the script honours one), both from outside and from inside
 the session being restarted. An assistant running in the `sys` session ends
 itself by running it for real: use `--dry-run`, or the scratch method.
+
+**Claude login and status.** `sys tmux claude login` (`--login`) runs
+`claude auth login` on the machine that hosts the sessions: that command
+prints a URL and reads the pasted code, which works over SSH. It then
+re-checks `claude auth status`. Running sessions keep the old login until
+they restart, so it offers `sys tmux claude restart`. `sys tmux claude
+status` (`--status`) prints the machine login and each session's pane state
+and changes nothing. Do not use `claude setup-token` for these sessions:
+that token cannot run Remote Control. Do not scrape `~/.claude/.credentials.json`
+or the Keychain; `claude auth status` is the check.
 
 **Remote Control identities** (learned 18 November 2026, by reading the
 desktop app's cached sidebar code and its saved state, not from documentation).

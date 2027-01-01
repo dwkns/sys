@@ -42,6 +42,8 @@ it finishes it opens a fresh shell with the new config loaded.
 | `sys tmux claude` | Start the Claude sessions that should always be running, wherever they live |
 | `sys tmux claude restart` | End those sessions and start them again; `restart NAME` for one |
 | `sys tmux claude fresh` | Give those sessions a new Remote Control identity; `fresh NAME` for one |
+| `sys tmux claude login` | Log Claude Code in on the machine that runs the sessions |
+| `sys tmux claude status` | Show whether Claude is logged in, and each session's Remote Control |
 | `sys nas` | The NAS: how to reach it, its disk, shares and Tailscale |
 | `sys nas open` | Open the NAS's web page |
 | `sys tailscale up` | Turn Tailscale on here, then on every machine this one may log into |
@@ -191,10 +193,22 @@ resumes whichever conversation was used last in the folder. What it did at the
 last login is in `~/Library/Logs/claude-sessions.log`.
 
 To restart them, `sys tmux claude restart` (or `restart NAME` for one). It
-ends each session in the list and starts it again, resuming the same
+first checks that Claude is logged in. If it is not, the sessions are left
+running, and with a terminal it offers to log in there and then. After a
+restart it says which sessions came back with Remote Control on. It ends
+each session in the list and starts it again, resuming the same
 conversation. A session in the middle of a task is stopped mid-task. Typed
 inside one of the sessions, that one goes last and its window closes; it is
 back a few seconds later. tmux sessions not in the list are left alone.
+
+If Claude is logged out, `sys tmux claude login` runs the login on that
+machine: it prints a sign-in URL, you open it on any device, then you paste
+the code. That works over SSH from the phone. After a successful login it
+offers to restart the sessions, which is what they need to pick the login
+up. `sys tmux claude status` shows the login and each session's Remote
+Control state, and changes nothing. At login the LaunchAgent cannot ask
+questions: if Claude is logged out it writes that to
+`~/Library/Logs/claude-sessions.log` and still starts the sessions.
 
 These sessions have nobody attached, so a plain `ssh mini tmux` (no name) lands
 in the first of them rather than starting a fresh one.
@@ -273,7 +287,7 @@ lib/tmux.sh                  `sys tmux` — a guide, the sessions here, and goin
 bin/ssh-access               the one command for a machine that does not run sys
 bin/ssh-reach                Tailscale name or NAME.local? the aliases ask this
 bin/ai-brief                 `sys ai` — the repo explained, generated from the repo
-bin/claude-sessions          starts the Claude Code sessions in tmux; run at login by a LaunchAgent
+bin/claude-sessions          starts the Claude Code sessions in tmux; run at login by a LaunchAgent. Also login and status
 bin/agent-bridge             lets Antigravity (or any MCP app) read and message the Claude sessions
 bin/antigravity-ask          ask Antigravity's agent something from a shell on the M5 and print the reply
 bin/claude-settings          Claude Code's permission rules, merged into ~/.claude/settings.json by sync
