@@ -12,6 +12,7 @@ _sys() {
     'sync:Pull the latest config and apply it here'
     'push:Save this machine'"'"'s config into the repo and push'
     'doctor:Check that everything is where it should be'
+    'version:The sys version here, and whether GitHub has a newer one'
     'ai:A generated brief of this repo, for an AI'
     'ssh:List the machines you can reach over SSH'
     'tmux:A short guide to tmux; list the sessions; go into one'
@@ -27,6 +28,7 @@ _sys() {
     '--dry-run:Show what would happen, change nothing'
     '--force:Reinstall and rebuild everything'
     '--yes:Do not ask for confirmation'
+    '--version:The sys version here'
   )
 
   if (( CURRENT == 2 )); then

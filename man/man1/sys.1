@@ -54,6 +54,10 @@ If the pull updates
 .B sys
 itself, it restarts with the new version, since bash has already parsed the
 running copy and the change would otherwise only take effect next time.
+After that it still reports the update, for example
+.BR "Updated sys 1.1.0 \(-> 1.1.1" ,
+and the subjects of the commits pulled. It says the version is up to date
+only when nothing was pulled and the repo is clean and not ahead of GitHub.
 .IP
 It reconciles with the remote in whichever direction is needed: pulls when
 behind, pushes when ahead, and rebases your commits on top when both have
@@ -291,6 +295,15 @@ keeps every setting and only reconnects. A machine listed in
 .I config/ssh/no\-sys
 (the NAS) is only checked: its Tailscale needs sudo with a password, so the
 command to type is printed instead.
+.TP
+.B version
+Print the sys version from
+.IR VERSION .
+If GitHub can be reached, also say when a newer version is there and to run
+.BR "sys sync" .
+Offline, it prints the local version only.
+.B \-\-version
+prints the local version and does not use the network.
 .TP
 .B doctor
 Check that the expected tools are installed, report language versions, whether
