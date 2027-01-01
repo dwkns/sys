@@ -212,8 +212,8 @@ case "$cmd" in
     # new commits stays 'sys push'. The one thing sync commits by itself is
     # this machine's own SSH public keys (see lib/ssh.sh).
     if git -C "$ROOT_DIR" rev-parse --git-dir >/dev/null 2>&1; then
-      if run git -C "$ROOT_DIR" fetch --quiet origin; then fetch_ok=1
-      else fetch_ok=0; warn "Could not fetch from GitHub"
+      if run git -C "$ROOT_DIR" fetch --quiet origin >/dev/null 2>&1; then fetch_ok=1
+      else fetch_ok=0
       fi
       upstream="$(git -C "$ROOT_DIR" rev-parse --abbrev-ref '@{upstream}' 2>/dev/null || echo '')"
       if [[ -n "$upstream" ]]; then
@@ -248,6 +248,7 @@ case "$cmd" in
     # Not a Mac (the Ubuntu box): the repo update above and SSH access are
     # all sync does. Dotfiles, Homebrew and macOS settings are Mac things.
     if ! is_macos; then
+      SYNC_APPLIED=0
       install_apt_packages || true
       install_shared_dotfiles
       install_bashrc_hook

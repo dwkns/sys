@@ -198,7 +198,10 @@ install_shared_dotfiles() {
     run cp -a "$src" "$dst" || continue
     n=$((n + 1))
   done
-  (( n > 0 )) && doing "Installed $n shared dotfile(s)"
+  if (( n > 0 )); then
+    doing "Installed $n shared dotfile(s)"
+    SYNC_APPLIED=1
+  fi
   return 0
 }
 
@@ -224,6 +227,7 @@ $BASHRC_MARK_END"
   new="$(printf '%s\n\n%s\n' "$outside" "$block" | sed '/./,$!d')"
   [[ -f "$rc" && "$(cat "$rc")" == "$new" ]] && return 0
   doing "Updating the sys block in ~/.bashrc"
+  SYNC_APPLIED=1
   [[ "${DRY_RUN:-0}" == "1" ]] && { note "dry run: write the marked block in ~/.bashrc"; return 0; }
   printf '%s\n' "$new" > "$rc.tmp" && mv "$rc.tmp" "$rc"
   return 0
