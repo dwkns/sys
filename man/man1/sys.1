@@ -220,7 +220,10 @@ happens by itself at login; this brings them back without a restart.
 .TP
 .BR "tmux claude restart" " [" \fISESSION\fR ]
 End the Claude sessions in the list, or just SESSION, and start them again,
-each resuming its conversation. A session that is busy is stopped mid\-task.
+each resuming its conversation. First checks that Claude is logged in: if it
+is not, the sessions are left running, and with a terminal it offers to log
+in. After the restart it reports which sessions came back with Remote
+Control on. A session that is busy is stopped mid\-task.
 Other tmux sessions are not touched. Typed inside one of the sessions, that
 one is restarted last and its window closes.
 .TP
@@ -234,6 +237,18 @@ Disconnect, then
 into the session, checking the menu first. A busy session is left alone, as is
 the one the command is run from inside. The old row in the apps is then dead
 and safe to archive.
+.TP
+.B tmux claude login
+Log Claude Code in on the machine that runs the sessions. Prints a sign\-in
+URL, waits for the pasted code, then checks
+.BR "claude auth status" .
+Works over SSH: open the URL on any device. If sessions are already running,
+they keep the old login until they are restarted, and the command offers
+that restart.
+.TP
+.BR "tmux claude status" " [" \fISESSION\fR ]
+Show whether Claude is logged in on that machine, and whether each listed
+session, or just SESSION, has Remote Control connected. Changes nothing.
 .TP
 .BI "tmux " SESSION
 Go into the session called SESSION. It must exist, and the name must match

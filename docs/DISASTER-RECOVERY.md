@@ -85,8 +85,8 @@ trust.
     keychain (its password is in "Lift - Developer ID passwords"). The Sparkle
     keys and App Store Connect key are read from 1Password by the release
     scripts.
-11. The Claude sessions: `sys tmux claude` (README, "Claude sessions that come
-    back after a restart"). Then `/login` in one of them.
+11. The Claude sessions: `sys tmux claude login`, then `sys tmux claude`
+    (README, "Claude sessions that come back after a restart").
 12. Turn the nightly state backup back on: `sys sync` does it
     (`bin/state-backup --install`).
 

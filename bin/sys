@@ -52,6 +52,8 @@ sys tmux NAME|Go into the session called NAME
 sys tmux claude|Start the Claude sessions that should always be running
 sys tmux claude restart|End those sessions and start them again; add a NAME for just one
 sys tmux claude fresh|Give them a new Remote Control identity; add a NAME for just one
+sys tmux claude login|Log Claude Code in on the machine that runs the sessions
+sys tmux claude status|Show whether Claude is logged in, and each session's Remote Control
 |
 sys nas|The NAS: how to reach it, its disk, shares and Tailscale
 sys nas open|Open the NAS's web page in the browser

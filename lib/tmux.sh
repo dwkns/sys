@@ -8,6 +8,8 @@
 #   sys tmux claude start the Claude Code sessions that should always be running
 #   sys tmux claude restart [NAME]   end them and start them again
 #   sys tmux claude fresh [NAME]     give them a new Remote Control identity
+#   sys tmux claude login            log Claude Code in on that machine
+#   sys tmux claude status [NAME]    login and Remote Control state
 #
 # Nothing here changes what `tmux` itself does. NAME must already exist: a
 # mistyped name is an error, not a new session left running.
@@ -70,13 +72,24 @@ tmux_claude() {
   # `sys tmux claude fresh [NAME]`: a new Remote Control identity for running
   # sessions instead of starting missing ones. See bin/claude-sessions.
   # `sys tmux claude restart [NAME]`: end the listed sessions and start them
-  # again.
-  if [[ "${1:-}" == "fresh" || "${1:-}" == "restart" ]]; then
-    case "${2:-}" in *[!A-Za-z0-9_-]*) die "A tmux session name is letters, digits, - and _ only" ;; esac
-    extra="--$1 ${2:-}"
-  elif [[ -n "${1:-}" ]]; then
-    die "Unknown: sys tmux claude $1 — {{sys tmux claude}}, {{sys tmux claude restart [NAME]}} or {{sys tmux claude fresh [NAME]}}"
-  fi
+  # again. Both check Claude's login first.
+  # `sys tmux claude login`: Claude Code's login on that machine.
+  # `sys tmux claude status [NAME]`: login and Remote Control, read-only.
+  case "${1:-}" in
+    fresh|restart|status)
+      case "${2:-}" in *[!A-Za-z0-9_-]*) die "A tmux session name is letters, digits, - and _ only" ;; esac
+      extra="--$1 ${2:-}"
+      ;;
+    login)
+      [[ -z "${2:-}" ]] || die "sys tmux claude login takes no session name"
+      extra="--login"
+      ;;
+    "")
+      ;;
+    *)
+      die "Unknown: sys tmux claude $1 — {{sys tmux claude}}, {{sys tmux claude restart [NAME]}}, {{sys tmux claude fresh [NAME]}}, {{sys tmux claude login}} or {{sys tmux claude status}}"
+      ;;
+  esac
   [[ -r "$list" ]] || die "No config/claude-sessions in the repo"
   me="$(ssh_machine)"
   machines="$(sed 's/#.*//' "$list" | awk -F'|' 'NF >= 3 { gsub(/[ \t]/, "", $1); if ($1 != "" && !seen[$1]++) print $1 }')"
@@ -123,6 +136,8 @@ sys tmux NAME^Go into the session called NAME
 sys tmux claude^Start the Claude sessions that should always be running
 sys tmux claude restart^End them and start them again ({{restart NAME}} for one)
 sys tmux claude fresh^Give them a new Remote Control identity ({{fresh NAME}} for one)
+sys tmux claude login^Log Claude Code in on that machine
+sys tmux claude status^Show login and Remote Control for each session
 tmux new -s NAME^Start a new session called NAME
 tmux^Start a new session, named with a number
 ^
