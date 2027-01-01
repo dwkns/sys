@@ -644,7 +644,19 @@ started there inherits that shell's environment for every later session.
 (`--restart` in `bin/claude-sessions`) first checks Claude's login. If Claude
 is logged out, it does not kill the sessions: with a terminal it offers
 `claude auth login`, and with none it says so and stops. After a restart it
-reads each pane and reports which sessions came back with Remote Control on.
+waits up to a minute for each pane to finish starting, then reports which
+sessions came back with Remote Control on. A connected pane shows
+`https://claude.ai/code/session_…`. Right after start, Claude can paint
+"Not logged in" for a few seconds while it loads the saved login, so that
+line is not treated as final until the wait ends. Found 1 January 2027:
+a restart reported all eight sessions out, and two minutes later every pane
+was connected.
+`tmux show-environment -g` on the mini can show `CLAUDE_CODE_OAUTH_TOKEN=`
+empty. That comes from `dotfiles/.zshrc`, which exports the Keychain item
+`claude-code-oauth-token` and gets an empty string when the lookup fails.
+An empty value did not stop Remote Control that day. Do not clear it from
+the restart script: each new login shell exports it again. Changing
+`.zshrc` is a separate decision.
 It kills the listed tmux sessions and lets
 the ordinary start loop bring them back; it never touches a session that is
 not in the list, and never `kill-server`. The session the command is typed in

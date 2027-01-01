@@ -250,29 +250,33 @@ require_claude_login() {
 
 # What a session's pane shows about login and Remote Control.
 # Prints one of: missing, not-claude, logged-out, rc-down, ok, starting.
-# The connected pane usually shows the prompt, not the words "remote-control
-# is active" (those appear in the /remote-control menu). Failure is the
-# strings from 1 January 2027: "Not logged in" and "Remote Control disconnected".
+# A connected pane shows https://claude.ai/code/session_… and an idle prompt.
+# Right after start, Claude often paints "Not logged in" for a few seconds
+# while it loads the saved login, so that line alone is not the final state.
+# -J joins wrapped lines, so a long session URL is still one string.
 session_pane_state() {
   local name="$1" t="=$1:" cmd screen
   tmux has-session -t "=$name" 2>/dev/null || { printf 'missing'; return 0; }
   cmd="$(tmux display-message -p -t "$t" '#{pane_current_command}' 2>/dev/null)"
   cmd="${cmd%.exe}"
   [[ "$cmd" == claude* ]] || { printf 'not-claude'; return 0; }
-  screen="$(tmux capture-pane -p -t "$t" 2>/dev/null)"
+  screen="$(tmux capture-pane -p -J -t "$t" 2>/dev/null)"
+  # The session URL is the connected state Darrell saw on the mini, 1 January
+  # 2027, two minutes after a restart that had just reported every session out.
+  if printf '%s' "$screen" | grep -q 'https://claude.ai/code/session_'; then
+    printf 'ok'; return 0
+  fi
+  if printf '%s' "$screen" | grep -q 'remote-control is active'; then
+    printf 'ok'; return 0
+  fi
   if printf '%s' "$screen" | grep -qiE 'Not logged in|run /login'; then
     printf 'logged-out'; return 0
   fi
   if printf '%s' "$screen" | grep -qE 'Remote Control disconnected|OAuth token unavailable'; then
     printf 'rc-down'; return 0
   fi
-  if printf '%s' "$screen" | grep -q 'remote-control is active'; then
-    printf 'ok'; return 0
-  fi
-  # Idle prompt, and none of the failure lines: treat as connected.
-  if printf '%s' "$screen" | grep -q '^❯'; then
-    printf 'ok'; return 0
-  fi
+  # A prompt alone is not enough: Claude draws ❯ on the theme picker and
+  # other screens before Remote Control is up. Keep waiting for the URL.
   printf 'starting'
 }
 
@@ -288,18 +292,21 @@ say_session_state() {
   esac
 }
 
-# After a start or restart, wait for claude to draw, then say which sessions
-# came back logged in. $1 is a space-separated list of names, or empty for all.
+# After a start or restart, wait until each session has finished starting,
+# then say which came back logged in. A logged-out or disconnected pane is
+# not final: Claude can show that while it loads the login. Keep waiting
+# until the pane is ok, or until a minute has passed.
+# $1 is a space-separated list of names, or empty for all.
 verify_sessions() {
   local want="${1:-}" i name state pending=1 failed=0
   [[ "${DRY_RUN:-0}" == "1" ]] && return 0
-  for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+  for i in $(seq 1 30); do
     pending=0
     while IFS='|' read -r name dir title model; do
       [[ -n "$name" ]] || continue
       [[ -z "$want" || " $want " == *" $name "* ]] || continue
       state="$(session_pane_state "$name")"
-      [[ "$state" == "starting" ]] && pending=1
+      [[ "$state" == "ok" ]] || pending=1
     done <<<"$mine"
     [[ "$pending" == "0" ]] && break
     sleep 2
