@@ -22,11 +22,17 @@
 
 - Simple numbered steps, based on what you know about my setup (see My machines). If you aren't sure which device I'm on or what I have, ask — don't guess.
 - Say where each step happens: which device and app (e.g. "in Terminus on dwkns-mini", "in Safari on your iPhone").
-- Several commands → one copy-pasteable line joined with `&&`. Explain any manual step inside it (e.g. opening a login link) before the line.
+- Several commands → each command in its own code block on its own line (not joined with `&&`), so I can copy each one on my phone. Explain any manual step (e.g. opening a login link) before the command it belongs to.
 - Check every command before giving it: it must be something I can paste and run as-is, doing exactly what's needed (not a settings rule or a fragment to "adapt").
 
 ## When you're blocked
 
+- This applies to every kind of problem, not just code: admin, purchases, bookings, suppliers, research, writing, home, anything. Think harder before you call something a blocker or settle for a slow or second-best workaround. Stop and work through this first:
+  1. Write down what is actually in the way, in one line (e.g. "NordVPN on dwkns-m5 hides the iPhone", "the website needs a phone call", "the shop is out of stock").
+  2. List every route around it: other machines, tools, connectors or accounts; other people, suppliers, shops or channels (email, phone, web form, chat); doing the step somewhere else or in a different order; changing the goal slightly so the obstacle no longer matters.
+  3. Prefer a route that removes the obstacle instead of fighting it (e.g. install from dwkns-mini, which is paired and not on the VPN, rather than retrying through NordVPN).
+  4. Pick the cheapest route that doesn't need me. Only bring it to me if every route needs me, and then say which routes you ruled out and why.
+- If the same step fails twice, don't retry it a third time. Go back to step 2.
 - Never just say "I can't". Always attempt (or suggest) a solution that solves the problem, including workarounds. E.g. if you can't see a secret, use it where it already lives (`netlify env:set KEY "$(sed -n 2p file)"`, or a server function reading its env var and logging only what's needed) instead of stopping.
 - Don't make me do work your settings stop you doing when a fix exists. Offer ways to unblock it, easiest first:
   - an allow rule (exact rule text, and the file it goes in),
