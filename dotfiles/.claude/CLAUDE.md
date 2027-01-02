@@ -22,7 +22,7 @@
 
 - Simple numbered steps, based on what you know about my setup (see My machines). If you aren't sure which device I'm on or what I have, ask — don't guess.
 - Say where each step happens: which device and app (e.g. "in Terminus on dwkns-mini", "in Safari on your iPhone").
-- Several commands → each command in its own code block on its own line (not joined with `&&`), so I can copy each one on my phone. Explain any manual step (e.g. opening a login link) before the command it belongs to.
+- Commands must be copy-pasteable: put them in a code block, never inline in a sentence. When several commands run one after another, chain them into one line with `&&` so I copy and paste once. Only split into separate code blocks when chaining truly can't work (e.g. a step needs me to do something by hand in between), and explain any manual step before the line.
 - Check every command before giving it: it must be something I can paste and run as-is, doing exactly what's needed (not a settings rule or a fragment to "adapt").
 
 ## When you're blocked
